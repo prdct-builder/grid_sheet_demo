@@ -44,6 +44,10 @@ class _FormLayoutDemoState extends State<FormLayoutDemo> {
   bool _statusColorsRule = false;
   bool _salaryRule = false;
   bool _engineeringTextRule = false;
+  bool _fieldBoxes = false;
+  bool _tallLocation = false;
+  bool _editedMarks = false;
+  bool _cardMenu = false;
   // GridSheet.direction updates live via didUpdateWidget (see
   // rtl_support.dart).
   GridSheetDirection _direction = GridSheetDirection.leftToRight;
@@ -96,11 +100,27 @@ class _FormLayoutDemoState extends State<FormLayoutDemo> {
         cardWrapper: _customCardWrapper ? _buildCustomCardWrapper : null,
         cardDragPreviewBuilder:
             _customDragPreview ? _buildCardDragPreview : null,
+        // Each field in a box: outlined when editable, greyed when not.
+        fieldStyle: _fieldBoxes
+            ? GridSheetFormFieldStyle(
+                editableBorderColor: context.colors.primary,
+                readOnlyColor: context.colors.surfaceSubtle,
+                readOnlyBorderColor: context.colors.border,
+              )
+            : null,
+        // A field's height in its card, by column and row.
+        fieldHeight: _tallLocation
+            ? (column, row) => column.name == 'LOCATION' ? 72 : null
+            : null,
+        // A field's label, knowing its row: a dot on an edited record's.
+        rowLabelBuilder: _editedMarks ? _buildRowLabel : null,
+        // Right-click or long-press a card: the record's own menu.
+        onCardSecondaryTap: _cardMenu ? _showCardMenu : null,
       ),
       configuration: GridSheetConfiguration(
         enableRowReorder: _rowReorder,
         enableRowSelectionOnFirstColumnTap: _rowSelectionOnTap,
-        enableMultiSelection: _multiSelect,
+        enableMultiSelectWithCtrl: _multiSelect,
         enableRowHover: _customCardWrapper,
       ),
       animationConfiguration: GridSheetAnimationConfiguration(
@@ -250,11 +270,11 @@ class _FormLayoutDemoState extends State<FormLayoutDemo> {
                 onChanged: (value) => setState(() {
                   _multiSelect = value;
                   status.value = value
-                      ? 'enableMultiSelection: ON — tap several cards to select them all at once.'
-                      : 'enableMultiSelection: OFF — selecting a card deselects any other.';
+                      ? 'enableMultiSelectWithCtrl: ON — Ctrl+tap (Cmd+tap) cards to add or remove them; a plain tap selects one.'
+                      : 'enableMultiSelectWithCtrl: OFF — selecting a card deselects any other.';
                 }),
                 tooltip:
-                    'Select more than one card at a time (needs Row Selection ON too)',
+                    'Ctrl+tap (Cmd+tap) to select more than one card (needs Row Selection ON too)',
               ),
               DemoToggleButton(
                 label: 'Row Reorder',
@@ -339,6 +359,42 @@ class _FormLayoutDemoState extends State<FormLayoutDemo> {
                     'gutter for right-to-left locales, same as the table',
               ),
               DemoToggleButton(
+                label: 'Field Boxes',
+                icon: Icons.check_box_outline_blank,
+                color: context.accents.indigo,
+                value: _fieldBoxes,
+                onChanged: (v) => setState(() => _fieldBoxes = v),
+                tooltip: 'GridSheetFormConfiguration.fieldStyle: editable '
+                    'fields outlined, read-only ones greyed',
+              ),
+              DemoToggleButton(
+                label: 'Tall Location',
+                icon: Icons.height,
+                color: context.accents.indigo,
+                value: _tallLocation,
+                onChanged: (v) => setState(() => _tallLocation = v),
+                tooltip: 'GridSheetFormConfiguration.fieldHeight: Location '
+                    'is 72 px tall in each card',
+              ),
+              DemoToggleButton(
+                label: 'Edited Marks',
+                icon: Icons.edit_note,
+                color: context.accents.indigo,
+                value: _editedMarks,
+                onChanged: (v) => setState(() => _editedMarks = v),
+                tooltip: 'GridSheetFormConfiguration.rowLabelBuilder: a dot '
+                    'beside the labels of an edited record',
+              ),
+              DemoToggleButton(
+                label: 'Card Menu',
+                icon: Icons.more_horiz,
+                color: context.accents.indigo,
+                value: _cardMenu,
+                onChanged: (v) => setState(() => _cardMenu = v),
+                tooltip: 'GridSheetFormConfiguration.onCardSecondaryTap: '
+                    'right-click or long-press a card',
+              ),
+              DemoToggleButton(
                 label: 'On Leave card',
                 icon: Icons.beach_access_outlined,
                 color: context.accents.amber,
@@ -412,7 +468,6 @@ class _FormLayoutDemoState extends State<FormLayoutDemo> {
         GridSheetViewMode.responsive => 'Responsive',
         GridSheetViewMode.table => 'Table',
         GridSheetViewMode.auto => 'Auto',
-        GridSheetViewMode.pivot => 'Pivot',
       };
 
   IconData _modeIcon(GridSheetViewMode mode) => switch (mode) {
@@ -420,7 +475,6 @@ class _FormLayoutDemoState extends State<FormLayoutDemo> {
         GridSheetViewMode.table => Icons.table_rows_outlined,
         GridSheetViewMode.form => Icons.view_agenda_outlined,
         GridSheetViewMode.auto => Icons.auto_awesome_outlined,
-        GridSheetViewMode.pivot => Icons.pivot_table_chart_outlined,
       };
 
   void _toggleDirection(bool value) {
@@ -455,8 +509,7 @@ class _FormLayoutDemoState extends State<FormLayoutDemo> {
         GridSheetViewMode.form => GridSheetViewMode.responsive,
         GridSheetViewMode.responsive => GridSheetViewMode.table,
         GridSheetViewMode.table ||
-        GridSheetViewMode.auto ||
-        GridSheetViewMode.pivot =>
+        GridSheetViewMode.auto =>
           GridSheetViewMode.form,
       };
     });
@@ -707,6 +760,43 @@ class _FormLayoutDemoState extends State<FormLayoutDemo> {
   // Returning null (the default/other columns) falls back to the normal
   // editable cell.
 
+  // rowLabelBuilder: the built-in label, with a dot on an edited record.
+  Widget _buildRowLabel(GridSheetColumn column, GridSheetRow row) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Text(column.title,
+              overflow: TextOverflow.ellipsis,
+              style: TextTypography.caption
+                  .copyWith(color: context.colors.textMuted)),
+        ),
+        if (row.isModified)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: 4),
+            child: Icon(Icons.circle, size: 6, color: context.accents.orange),
+          ),
+      ],
+    );
+  }
+
+  // onCardSecondaryTap: a menu for the record, where it was opened.
+  Future<void> _showCardMenu(GridSheetRow row, Offset at) async {
+    final name = '${row.data[1]}';
+    final choice = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx, at.dy),
+      items: [
+        PopupMenuItem(value: 'open', child: Text('Open $name')),
+        const PopupMenuItem(value: 'copy', child: Text('Copy ID')),
+      ],
+    );
+    if (choice != null) {
+      status.value =
+          'onCardSecondaryTap: "$choice" on $name (${row.key.value}).';
+    }
+  }
+
   Widget? _buildCustomCell(GridSheetCellContext cell) {
     if (cell.kind != GridSheetCellKind.row) return null;
 
@@ -715,7 +805,9 @@ class _FormLayoutDemoState extends State<FormLayoutDemo> {
 
     return switch (cell.column.name) {
       'STATUS' => _buildStatusChipCell(rawValue),
-      'EMAIL' => _buildEmailCell(cell.context, rawValue),
+      // GridSheetCellContext.inForm: the mail look in the cards only; the
+      // table (Mode: table) keeps plain text.
+      'EMAIL' => cell.inForm ? _buildEmailCell(cell.context, rawValue) : null,
       _ => null,
     };
   }

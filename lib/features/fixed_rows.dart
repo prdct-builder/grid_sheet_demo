@@ -238,7 +238,7 @@ class _FixedRowsState extends State<FixedRows> {
         configuration: GridSheetConfiguration(
           enableRowSelectionOnFirstColumnTap: true,
           enableColumnSelection: true,
-          enableMultiSelection: true,
+          enableMultiSelectWithCtrl: true,
           enableCellNavigation: true,
           enableCellSelection: true,
           showColumnFilters: true,

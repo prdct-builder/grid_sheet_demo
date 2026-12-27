@@ -35,6 +35,7 @@ class _OverallSearchState extends State<OverallSearch> {
   final TextEditingController _inputController = TextEditingController();
   final List<dynamic> _items = [];
   bool _exactCase = false;
+  bool _departmentAliases = false;
 
   @override
   void dispose() {
@@ -117,6 +118,23 @@ class _OverallSearchState extends State<OverallSearch> {
                 onPressed: _clearAll,
                 tooltip: 'search.clear(): remove every chip and show all rows',
               ),
+              DemoToggleButton(
+                label: 'Department Aliases',
+                icon: Icons.alt_route,
+                color: context.accents.purple,
+                value: _departmentAliases,
+                onChanged: _toggleDepartmentAliases,
+                tooltip: 'search.setCustomMatcher(department, ...): "ops" '
+                    'finds Workshop and Facilities',
+              ),
+              DemoActionButton(
+                label: 'Mark Trainees',
+                icon: Icons.find_replace,
+                color: context.accents.teal,
+                onPressed: _markTrainees,
+                tooltip: 'cells.findWithExpressionAndReplace(expression: '
+                    '"AGE < 25", value: "Trainee", columnKeys: [role])',
+              ),
             ],
           ),
           const SizedBox(height: ThemeSpacing.sm),
@@ -135,6 +153,39 @@ class _OverallSearchState extends State<OverallSearch> {
         onLoaded: (event) => gridManager = event.gridManager,
       ),
     );
+  }
+
+  // search.setCustomMatcher: your own match for one column. null falls
+  // back to the grid's own matching.
+  void _toggleDepartmentAliases(bool value) {
+    const department = ValueKey<String>('col_3');
+    const aliases = {
+      'ops': {'Workshop', 'Facilities'},
+    };
+    gridManager.search.setCustomMatcher(
+      department,
+      value
+          ? (value, term, {required row, required column}) =>
+              aliases[term.trim().toLowerCase()]?.contains('$value')
+          : null,
+    );
+    setState(() => _departmentAliases = value);
+    status.value = value
+        ? 'search.setCustomMatcher: search "ops" to find Workshop and '
+            'Facilities rows; other terms match as before.'
+        : 'search.setCustomMatcher(null): Department matches as usual.';
+  }
+
+  // cells.findWithExpressionAndReplace: a row condition, written into the
+  // columns given.
+  Future<void> _markTrainees() async {
+    final count = await gridManager.cells.findWithExpressionAndReplace(
+      expression: 'AGE < 25',
+      value: 'Trainee',
+      columnKeys: const [ValueKey('col_1')],
+    );
+    status.value = 'cells.findWithExpressionAndReplace: $count row(s) under 25 '
+        'now have the role Trainee.';
   }
 
   Widget _buildSearchInput(BuildContext context) {

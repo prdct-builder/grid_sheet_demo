@@ -205,7 +205,7 @@ class _ShowcaseGridSheetState extends State<ShowcaseGridSheet> {
       configuration: const GridSheetConfiguration(
         showColumnFilters: true,
         enableRowSelectionOnFirstColumnTap: true,
-        enableMultiSelection: true,
+        enableMultiSelectWithCtrl: true,
         enableColumnReorder: true,
         enableUndoDelete: true,
       ),

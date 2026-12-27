@@ -21,6 +21,12 @@ import '../design_system/design_system.dart';
 /// 3. Combining multiple values within a single filter using
 ///    [GridSheetConstants]'s `||` (OR), `&&` (AND), and `..` (between)
 ///    delimiters — the quick-add buttons build these directly.
+/// 4. Your own filtering logic for a column with
+///    `filters.setCustomFilter` (here: ATHLETE matched by initials), condition
+///    filters (`filters.addConditions`), the values a filter list would offer
+///    (`filters.valuesOf`), and the filter field focus: SPORT's field has the
+///    focus on load (`initialFilterFocusColumn`), `filters.focusColumn` moves
+///    it.
 class Filters extends StatefulWidget {
   const Filters({super.key});
 
@@ -41,9 +47,20 @@ class _FiltersState extends State<Filters> {
     "to auto, so try typing e.g. '>100' with no comparison chosen.",
   );
   bool _filterAbove = false;
+
+  // The standard layout with the filter row above the column headers.
+  static final _filtersAboveHeaders = GridSheetLayout([
+    GridSheetLayoutSlot.topBar,
+    GridSheetLayoutSlot.filterRow,
+    GridSheetLayoutSlot.columnHeaders,
+    GridSheetLayoutSlot.rows,
+    GridSheetLayoutSlot.bottomBar,
+    GridSheetLayoutSlot.pagination,
+  ]);
   String _blanksText = GridSheetConstants.blanksText;
   String _noBlanksText = GridSheetConstants.noBlanksText;
   bool _showColumnFilters = true;
+  bool _initialsFilter = false;
   final double _comparisonHeight = 36.0;
 
   static const _columnNames = ['ATHLETE', 'SPORT', 'COUNTRY', 'MEDALS'];
@@ -141,6 +158,39 @@ class _FiltersState extends State<Filters> {
                 tooltip: "filters.add with comparison: between and a "
                     "'low..high' value — MEDALS from 2 to 5 inclusive",
               ),
+              DemoToggleButton(
+                label: 'Initials Filter',
+                icon: Icons.tune,
+                color: context.accents.purple,
+                value: _initialsFilter,
+                onChanged: _toggleInitialsFilter,
+                tooltip: 'filters.setCustomFilter — your own logic for '
+                    'ATHLETE: "AD" matches Amara Diallo by initials',
+              ),
+              DemoActionButton(
+                label: 'Medals > 2 and < 6',
+                icon: Icons.rule,
+                color: context.accents.pink,
+                onPressed: _filterMedalsConditions,
+                tooltip: 'filters.addConditions — two conditions joined '
+                    'with AND',
+              ),
+              DemoActionButton(
+                label: 'Sport Values',
+                icon: Icons.list_alt,
+                color: context.accents.green,
+                onPressed: _showSportValues,
+                tooltip: 'filters.valuesOf — what a SPORT filter list would '
+                    'offer under the other filters',
+              ),
+              DemoActionButton(
+                label: 'Focus Country Filter',
+                icon: Icons.center_focus_strong,
+                color: context.accents.teal,
+                onPressed: _focusCountryFilter,
+                tooltip: "filters.focusColumn('COUNTRY') — move the focus to "
+                    'its filter field',
+              ),
               DemoActionButton(
                 label: 'Blanks: "$_blanksText"',
                 icon: Icons.edit_note,
@@ -170,11 +220,13 @@ class _FiltersState extends State<Filters> {
         configuration: GridSheetConfiguration(
           showColumnFilters: true,
           enableCellSelection: true,
-          filterPosition: _filterAbove
-              ? GridSheetFilterPosition.above
-              : GridSheetFilterPosition.below,
+          layout:
+              _filterAbove ? _filtersAboveHeaders : GridSheetLayout.standard,
           blanksText: _blanksText,
           noBlanksText: _noBlanksText,
+          // SPORT's filter field has the focus once the grid has loaded
+          // (without it, the first column's would).
+          initialFilterFocusColumn: 'SPORT',
         ),
         styleConfiguration: styleConfig(context),
         scrollConfiguration: scrollConfig(context),
@@ -241,7 +293,7 @@ class _FiltersState extends State<Filters> {
           label: 'Apply Filter',
           icon: Icons.play_arrow,
           color: context.accents.blue,
-          onPressed: _applyCustomFilter,
+          onPressed: _applyPickerFilter,
           tooltip: 'filters.add with the selected column, comparison, and '
               'value(s)',
         ),
@@ -265,7 +317,7 @@ class _FiltersState extends State<Filters> {
         style: TextTypography.bodyMedium.copyWith(color: colors.textPrimary),
         cursorColor: colors.primary,
         textAlignVertical: TextAlignVertical.center,
-        onSubmitted: (_) => _applyCustomFilter(),
+        onSubmitted: (_) => _applyPickerFilter(),
         decoration: InputDecoration(
           hintText: hint,
           hintStyle:
@@ -427,8 +479,11 @@ class _FiltersState extends State<Filters> {
 
   void _toggleFilterPosition(bool value) {
     setState(() => _filterAbove = value);
-    status.value =
-        'filterPosition: ${value ? "above" : "below"} the header row';
+    status.value = value
+        ? 'layout: filterRow listed before columnHeaders — the filter row '
+            'above the header row'
+        : 'layout: GridSheetLayout.standard — the filter row below the '
+            'header row';
   }
 
   Future<void> _customizeBlanksKeyword() async {
@@ -492,6 +547,56 @@ class _FiltersState extends State<Filters> {
         "filters.add({'MEDALS': ['$value']}, comparison: between)");
   }
 
+  /// filters.setCustomFilter: ATHLETE matched by initials ("AD" → Amara
+  /// Diallo) instead of the grid's own matching; null puts it back.
+  void _toggleInitialsFilter(bool on) {
+    setState(() => _initialsFilter = on);
+    gridManager.filters.setCustomFilter(
+      _columnKey('ATHLETE'),
+      on
+          ? (value, {required filter, required row, required column}) {
+              final initials = '$value'
+                  .split(' ')
+                  .where((word) => word.isNotEmpty)
+                  .map((word) => word[0])
+                  .join()
+                  .toLowerCase();
+              // Any typed value that is the athlete's initials; the
+              // grid's matching for anything else (null).
+              final typed = [
+                for (final v in filter.values) '$v'.trim().toLowerCase(),
+              ];
+              return typed.contains(initials) ? true : null;
+            }
+          : null,
+    );
+    status.value = on
+        ? 'filters.setCustomFilter(ATHLETE): type initials such as "AD" or '
+            '"WZ" into the Athlete filter'
+        : 'filters.setCustomFilter(ATHLETE, null): the grid\'s own matching '
+            'again';
+  }
+
+  Future<void> _filterMedalsConditions() async {
+    await gridManager.filters.addConditions(_columnKey('MEDALS'), const [
+      GridSheetFilterCondition(GridSheetFilterComparison.greaterThan, 2),
+      GridSheetFilterCondition(GridSheetFilterComparison.lessThan, 6),
+    ]);
+    _reportFilterStatus('filters.addConditions(MEDALS: > 2 and < 6)');
+  }
+
+  void _showSportValues() {
+    final values = gridManager.filters.valuesOf(_columnKey('SPORT'));
+    status.value = 'filters.valuesOf(SPORT): ${values.join(', ')}';
+  }
+
+  void _focusCountryFilter() {
+    final focused = gridManager.filters.focusColumn('COUNTRY');
+    status.value = focused
+        ? "filters.focusColumn('COUNTRY'): type a filter now"
+        : 'filters.focusColumn: the filter row is off';
+  }
+
   Future<void> _clearFilters() async {
     await gridManager.filters.clearAll();
     status.value = 'filters.clearAll(): all rows visible again';
@@ -506,7 +611,7 @@ class _FiltersState extends State<Filters> {
     status.value = 'config.updateGrid(): $label';
   }
 
-  Future<void> _applyCustomFilter() async {
+  Future<void> _applyPickerFilter() async {
     final String value;
     if (_pickerIsRange) {
       final min = _minController.text.trim();

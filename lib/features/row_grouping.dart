@@ -169,7 +169,7 @@ class _RowGroupingState extends State<RowGrouping> {
         scrollConfiguration: scrollConfig(context),
         configuration: const GridSheetConfiguration(
           enableRowSelectionOnFirstColumnTap: true,
-          enableMultiSelection: true,
+          enableMultiSelectWithCtrl: true,
           showColumnFilters: true,
         ),
         // One configuration for both axes: a side left null is off.

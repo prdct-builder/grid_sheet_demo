@@ -32,6 +32,9 @@ class _StyleLayoutConfigurationState extends State<StyleLayoutConfiguration> {
   double _cellFontSize = 14;
   double _borderWidth = 1;
   bool _customTextFieldBorder = false;
+  bool _wrapTitles = false;
+  bool _highlightTapped = false;
+  bool _tintIndexColumn = false;
 
   static const List<_ThemePreset> _presets = [
     _ThemePreset(
@@ -253,12 +256,66 @@ class _StyleLayoutConfigurationState extends State<StyleLayoutConfiguration> {
             },
             tooltip: 'Give the cell editor\'s outline its own color',
           ),
+          DemoToggleButton(
+            label: 'Wrap Titles',
+            icon: Icons.wrap_text,
+            color: context.accents.indigo,
+            value: _wrapTitles,
+            onChanged: (v) {
+              setState(() => _wrapTitles = v);
+              status.value = v
+                  ? 'headerTitleMaxLines = 3: "Quarterly Target (USD)" wraps '
+                      'and the header row grows'
+                  : 'headerTitleMaxLines = 1: one line, cut with …';
+            },
+            tooltip: 'GridSheetConfiguration.headerTitleMaxLines: 3',
+          ),
+          DemoToggleButton(
+            label: 'Highlight Taps',
+            icon: Icons.ads_click,
+            color: context.accents.pink,
+            value: _highlightTapped,
+            onChanged: (v) {
+              setState(() => _highlightTapped = v);
+              status.value = v
+                  ? 'highlightTappedCells: a tap outlines the cell (Shift+tap a '
+                      'range); arrow keys move it.'
+                  : 'highlightTappedCells off.';
+            },
+            tooltip: 'GridSheetConfiguration.highlightTappedCells',
+          ),
+          DemoToggleButton(
+            label: 'Index Column Color',
+            icon: Icons.format_list_numbered,
+            color: context.accents.purple,
+            value: _tintIndexColumn,
+            onChanged: (v) {
+              setState(() => _tintIndexColumn = v);
+              status.value =
+                  'indexColumnColor = ${v ? "the header color" : "none"}';
+            },
+            tooltip: 'GridSheetStyleConfiguration.indexColumnColor',
+          ),
+          DemoActionButton(
+            label: 'Teal Selection',
+            icon: Icons.palette_outlined,
+            color: context.accents.teal,
+            onPressed: () {
+              gridManager.config.updateStyle(gridManager.config.style.copyWith(
+                  selectionColor: Colors.teal.withValues(alpha: 0.35)));
+              status.value = 'gridManager.config.updateStyle: teal selection '
+                  'without rebuilding the parent — select a cell.';
+            },
+            tooltip: 'gridManager.config.updateStyle(style.copyWith(...))',
+          ),
         ],
       ),
       grid: GridSheet(
         columns: _columns(),
         rows: _rows(),
-        configuration: const GridSheetConfiguration(
+        configuration: GridSheetConfiguration(
+          headerTitleMaxLines: _wrapTitles ? 3 : 1,
+          highlightTappedCells: _highlightTapped,
           enableCellSelection: true,
           showRowBorders: true,
           showColumnBorders: true,
@@ -271,6 +328,7 @@ class _StyleLayoutConfigurationState extends State<StyleLayoutConfiguration> {
         ),
         styleConfiguration: GridSheetStyleConfiguration(
           gridBackgroundColor: colors.background,
+          indexColumnColor: _tintIndexColumn ? colors.header : null,
           headerColor: colors.header,
           filterColor: colors.header.withValues(alpha: 0.6),
           rowColor: colors.background,
@@ -306,7 +364,7 @@ class _StyleLayoutConfigurationState extends State<StyleLayoutConfiguration> {
 
   List<GridSheetColumn> _columns() {
     const names = ['METRIC', 'REGION', 'VALUE', 'TARGET'];
-    const titles = ['Metric', 'Region', 'Value', 'Target'];
+    const titles = ['Metric', 'Region', 'Value', 'Quarterly Target (USD)'];
     const types = [
       GridSheetColumnType.text(),
       GridSheetColumnType.text(),

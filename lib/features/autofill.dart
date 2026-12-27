@@ -18,6 +18,7 @@ class _AutofillState extends State<Autofill> {
     'Select a cell, then drag the small blue handle at its corner to auto-fill neighbours.',
   );
   bool _circleHandle = false;
+  bool _protectWeek4 = false;
 
   @override
   void dispose() {
@@ -56,6 +57,20 @@ class _AutofillState extends State<Autofill> {
             onPressed: () => setState(() => _circleHandle = !_circleHandle),
             tooltip: 'Switch the fill handle\'s shape',
           ),
+          DemoToggleButton(
+            label: 'Protect Week 4',
+            icon: Icons.shield_outlined,
+            color: context.accents.deepOrange,
+            value: _protectWeek4,
+            onChanged: (v) {
+              setState(() => _protectWeek4 = v);
+              status.value = v
+                  ? 'canFillCell: a fill skips Week 4\'s cells (they keep their '
+                      'values) and fills the rest.'
+                  : 'canFillCell off: every editable cell can be filled.';
+            },
+            tooltip: 'GridSheetAutoFillConfiguration.canFillCell',
+          ),
         ],
       ),
       grid: GridSheet(
@@ -63,7 +78,7 @@ class _AutofillState extends State<Autofill> {
         rows: _rows(),
         configuration: const GridSheetConfiguration(
           enableCellSelection: true,
-          enableMultiSelection: true,
+          enableMultiSelectWithCtrl: true,
         ),
         autoFillConfiguration: GridSheetAutoFillConfiguration(
           enabled: true,
@@ -73,6 +88,8 @@ class _AutofillState extends State<Autofill> {
           showPreviewOverlay: true,
           enablePatternDetection: true,
           enforceTypeMatching: true,
+          // Which cells a fill may write; the others keep their values.
+          canFillCell: _protectWeek4 ? (row, column) => row.index != 3 : null,
         ),
         styleConfiguration: styleConfig(context),
         scrollConfiguration: scrollConfig(context),

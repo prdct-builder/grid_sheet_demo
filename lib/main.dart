@@ -99,7 +99,7 @@ class _GridSheetExampleState extends State<GridSheetExample> {
           rows: _rows(),
           configuration: GridSheetConfiguration(
             enableRowSelectionOnFirstColumnTap: true,
-            enableMultiSelection: true,
+            enableMultiSelectWithCtrl: true,
             showColumnBorders: false,
             enableRowReorder: true,
             enableRowResize: true,

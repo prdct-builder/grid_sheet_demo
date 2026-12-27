@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:grid_sheet_demo/features/autofill.dart';
+import 'package:grid_sheet_demo/features/before_load.dart';
 import 'package:grid_sheet_demo/features/cell_operations.dart';
 import 'package:grid_sheet_demo/features/column_animation.dart';
 import 'package:grid_sheet_demo/features/column_grouping.dart';
@@ -49,7 +50,7 @@ const String demoRoutePrefix = '/gridsheet';
 /// dashboard header. Keep in sync with the `grid_sheet: ^x.y.z` dependency
 /// in `pubspec.yaml` (there's no runtime API to read a dependency's
 /// resolved version, so it's hand-pinned here).
-const String gridSheetVersion = '3.0.0';
+const String gridSheetVersion = '3.1.1';
 
 /// Single source of truth for every feature demo shown on the dashboard,
 /// sorted by [DemoItem.title] (ascending) so the grid always reads
@@ -67,10 +68,11 @@ final List<DemoItem> _unsortedDemoRegistry = <DemoItem>[
     id: 'column-types',
     title: 'Column Types',
     icon: Icons.view_column_outlined,
-    description: 'Eight column types, each with its own native editor.',
+    description: 'Nine column types, each with its own native editor.',
     fullDescription:
-        'One table, eight different column types — text, integer, double, boolean, date/time, '
-        'dropdown, formula and custom — each rendered with its own native editor.',
+        'One table, nine different column types — text, integer, double, boolean, date/time, '
+        'dropdown, formula, password and custom — each rendered with its own native editor, plus '
+        'input rules (character limits, patterns, decimals) and a masked column.',
     sourcePath: 'lib/features/column_types.dart',
     builder: (_) => const ColumnTypes(),
   ),
@@ -250,6 +252,18 @@ final List<DemoItem> _unsortedDemoRegistry = <DemoItem>[
     builder: (_) => const Filters(),
   ),
   DemoItem(
+    id: 'before-load',
+    title: 'Setup Before Load',
+    icon: Icons.bolt_outlined,
+    description: 'Open the grid already filtered and sorted, without flicker.',
+    fullDescription:
+        'GridSheet.onBeforeLoad(gridManager) runs before the first build: filters, conditions, sort, '
+        'hidden columns or a saved view (snapshots.restore) set there show on the first frame, with no '
+        'second build, loading indicator or animation. Switch "Before load" off to compare with onLoaded.',
+    sourcePath: 'lib/features/before_load.dart',
+    builder: (_) => const BeforeLoadDemo(),
+  ),
+  DemoItem(
     id: 'search',
     title: 'Overall Search',
     icon: Icons.travel_explore_outlined,
@@ -313,8 +327,10 @@ final List<DemoItem> _unsortedDemoRegistry = <DemoItem>[
     icon: Icons.pivot_table_chart_outlined,
     description: 'Summarize rows, with totals and averages.',
     fullDescription:
-        'pivotConfiguration summarizes rows by row and column fields with sums, averages, counts or custom '
-        'aggregators, plus totals. "Server rows" pages the rows and summarizes them server-side.',
+        'GridSheetPivot is a GridSheet without editing: the same parameters, manager and events, plus '
+        'pivotConfiguration, which summarizes rows by row and column fields with sums, averages, counts or '
+        'custom aggregators, plus totals. gridManager.filters act on the source rows; gridManager.pivotConfig '
+        'changes the pivot. "Server rows" pages the rows and summarizes them server-side.',
     sourcePath: 'lib/features/pivot.dart',
     builder: (_) => const PivotDemo(),
   ),
@@ -434,10 +450,11 @@ final List<DemoItem> _unsortedDemoRegistry = <DemoItem>[
     title: 'Layout Widgets',
     icon: Icons.dashboard_customize_outlined,
     description:
-        'Add custom header, footer, empty-state, no-columns, and loading views.',
+        'Add custom header, footer, empty-state, no-columns, and loading views, and reorder the grid parts.',
     fullDescription:
         'Add custom header/footer content around the table, plus custom empty-state, no-columns, and '
-        'loading views.',
+        'loading views. Reorder the top bar, column headers, filter row, rows, bottom bar and '
+        'pagination bar with GridSheetConfiguration.layout.',
     sourcePath: 'lib/features/layout_widgets.dart',
     builder: (_) => const LayoutWidgets(),
   ),

@@ -69,6 +69,27 @@ class _ContextMenuState extends State<ContextMenu> {
             onPressed: () => setState(() => _customChrome = !_customChrome),
             tooltip: 'Switch the menu\'s elevation, radius, and backdrop style',
           ),
+          // columns.openMenu: the column menu from your own button, placed
+          // where you say (here, below the button).
+          Builder(
+            builder: (buttonContext) => DemoActionButton(
+              label: 'Open Column Menu',
+              icon: Icons.more_vert,
+              color: context.accents.teal,
+              onPressed: () {
+                final box = buttonContext.findRenderObject() as RenderBox;
+                gridManager.columns.openMenu(
+                  const ValueKey('col_0'),
+                  at: box.localToGlobal(box.size.bottomLeft(Offset.zero)),
+                );
+                status.value = _columnContextMenuEnabled
+                    ? 'columns.openMenu(col_0): the first column\'s menu.'
+                    : 'columns.openMenu does nothing while '
+                        'enableColumnContextMenu is off.';
+              },
+              tooltip: 'gridManager.columns.openMenu(key, at: offset)',
+            ),
+          ),
         ],
       ),
       grid: GridSheet(
@@ -78,7 +99,7 @@ class _ContextMenuState extends State<ContextMenu> {
           enableCellSelection: true,
           enableRowSelectionOnFirstColumnTap: true,
           enableColumnSelection: true,
-          enableMultiSelection: true,
+          enableMultiSelectWithCtrl: true,
           enableRowContextMenu: _rowContextMenuEnabled,
           enableColumnContextMenu: _columnContextMenuEnabled,
           enableCellContextMenu: _cellContextMenuEnabled,

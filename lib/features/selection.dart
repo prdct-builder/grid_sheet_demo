@@ -16,11 +16,14 @@ class _SelectionEventsState extends State<SelectionEvents> {
   late GridSheetManager gridManager;
   final ValueNotifier<String> status = ValueNotifier(
     'onRowsSelected, onColumnsSelected and onCellsSelected fire live as you click rows, headers or cells. '
+    'Rows and columns are selected independently: select a column, then tap a row number. '
     'AGE is a hidden column by default.',
   );
   bool _showBorderOnSelection = true;
   bool _selectionIncludesFrozenCells = false;
   double _selectionBorderWidth = 2;
+  bool _selectionRules = false;
+  bool _selectAllCells = false;
 
   @override
   void dispose() {
@@ -86,6 +89,32 @@ class _SelectionEventsState extends State<SelectionEvents> {
             onPressed: _showSelectedCellsData,
             tooltip: "Show the selected cells' data (selection.cellsData)",
           ),
+          DemoToggleButton(
+            label: 'Selection Rules',
+            icon: Icons.block,
+            color: context.accents.pink,
+            value: _selectionRules,
+            onChanged: _toggleSelectionRules,
+            tooltip: 'selection.setCanSelect: goalkeepers\' rows and the '
+                'Goals column can\'t be selected — by a tap, Ctrl+A, '
+                'Select All or the API',
+          ),
+          DemoToggleButton(
+            label: 'Select All → Cells',
+            icon: Icons.select_all,
+            color: context.accents.purple,
+            value: _selectAllCells,
+            onChanged: (v) {
+              setState(() => _selectAllCells = v);
+              status.value = v
+                  ? 'enableSelectAllCells: the index header\'s checkbox (and '
+                      'Ctrl+A) select every cell shown; rows select by a tap '
+                      'no more.'
+                  : 'The checkbox selects rows again.';
+            },
+            tooltip: 'GridSheetConfiguration.enableSelectAllCells (with row '
+                'selection off)',
+          ),
         ],
       ),
       grid: GridSheet(
@@ -100,10 +129,13 @@ class _SelectionEventsState extends State<SelectionEvents> {
           width: 56,
         ),
         configuration: GridSheetConfiguration(
-          enableRowSelectionOnFirstColumnTap: true,
+          // The Select All checkbox selects rows, or with
+          // enableSelectAllCells (row selection off) every cell shown.
+          enableRowSelectionOnFirstColumnTap: !_selectAllCells,
+          enableSelectAllCells: _selectAllCells,
           enableColumnSelection: true,
           enableCellSelection: true,
-          enableMultiSelection: true,
+          enableMultiSelectWithCtrl: true,
           showBorderOnSelection: _showBorderOnSelection,
           selectionIncludesPinnedLeftCells: _selectionIncludesFrozenCells,
         ),
@@ -181,6 +213,29 @@ class _SelectionEventsState extends State<SelectionEvents> {
         height: Constants.rowHeight,
       );
     }).toList();
+  }
+
+  // selection.setCanSelect: rules the grid checks for every selection.
+  void _toggleSelectionRules(bool value) {
+    final goalkeepers = {
+      for (final row in _rows())
+        if (row.data[2] == 'Goalkeeper') row.key,
+    };
+    if (value) {
+      gridManager.selection.setCanSelect(
+        canSelectRow: (key) => !goalkeepers.contains(key),
+        canSelectColumn: (key) => key != const ValueKey('col_3'),
+        canSelectCell: (cell) => cell.columnKey != const ValueKey('col_3'),
+      );
+    } else {
+      gridManager.selection.setCanSelect();
+    }
+    setState(() => _selectionRules = value);
+    status.value = value
+        ? 'setCanSelect: Sofia Bianchi (Goalkeeper) and the Goals column '
+            'can\'t be selected. Select All selects the others, and a '
+            'second tap deselects them.'
+        : 'setCanSelect(): every row, column and cell can be selected.';
   }
 
   void _showSelectedRowsData() {

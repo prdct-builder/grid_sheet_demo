@@ -40,7 +40,7 @@ class _SmallPlainGridSheetState extends State<SmallPlainGridSheet> {
       rows: _getRows(),
       indexColumn: null,
       configuration: GridSheetConfiguration(
-        enableDefaultPagination: false,
+        enablePagination: false,
         showColumnFilters: true,
         enableRowReorder: true,
         enableRowResize: true,

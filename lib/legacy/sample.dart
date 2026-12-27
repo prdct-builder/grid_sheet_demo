@@ -631,7 +631,7 @@ class _GridSheetSampleState extends State<GridSheetSample> {
         showRowBorders: false,
         rowsPerPage: _rowsPerPage,
         enableRowSelectionOnFirstColumnTap: true,
-        enableMultiSelection: true,
+        enableMultiSelectWithCtrl: true,
       ),
       styleConfiguration: GridSheetStyleConfiguration(
         gridBackgroundColor: colors.gridBackgroundColor,

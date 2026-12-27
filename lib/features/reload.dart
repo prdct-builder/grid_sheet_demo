@@ -103,6 +103,10 @@ class _ReloadDemoState extends State<ReloadDemo> {
         interval: Duration(seconds: 5),
         // The Auto-Reload toggle starts it.
         autoStart: false,
+        // A scheduled reload waits while a cell is being edited
+        // (cursor.isEditing), there are unsaved changes, or a delete can
+        // still be undone, so it never throws away the user's work.
+        pauseWhileUnsaved: true,
       ),
       loadingIndicator: Center(
         child: Column(

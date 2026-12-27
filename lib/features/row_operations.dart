@@ -137,6 +137,26 @@ class _RowOperationsState extends State<RowOperations> {
             tooltip: 'Revert the selected row(s) to their original values',
           ),
           DemoActionButton(
+            label: 'Accept Changes',
+            icon: Icons.done_all,
+            color: context.accents.green,
+            onPressed: () {
+              gridManager.changes.acceptAll();
+              status.value = 'changes.acceptAll(): every edit, insert and '
+                  'delete is now the saved state (no markers, nothing to undo).';
+            },
+            tooltip: 'gridManager.changes.acceptAll() — e.g. after a save; '
+                'changes.accept(keys) for some rows',
+          ),
+          DemoActionButton(
+            label: 'Validate',
+            icon: Icons.rule,
+            color: context.accents.red,
+            onPressed: _validateRows,
+            tooltip: 'rows.validate(\'PRIORITY != "High" || DONE == true\', rows): '
+                'rows that fail get GridSheetRow.isFailed',
+          ),
+          DemoActionButton(
             label: 'Hide Selected',
             icon: Icons.visibility_off_outlined,
             color: context.accents.brown,
@@ -222,7 +242,7 @@ class _RowOperationsState extends State<RowOperations> {
         rows: _rows(),
         configuration: GridSheetConfiguration(
           enableRowSelectionOnFirstColumnTap: true,
-          enableMultiSelection: true,
+          enableMultiSelectWithCtrl: true,
           enableRowReorder: true,
           enableRowResize: true,
           enableRowHover: true,
@@ -238,6 +258,16 @@ class _RowOperationsState extends State<RowOperations> {
         ),
         scrollConfiguration: scrollConfig(context),
         rowStateIndicatorBuilder: (row) {
+          // A row that failed validation (GridSheetRow.isFailed): its text in
+          // red too (textColor).
+          if (row.isFailed) {
+            return GridSheetRowStateIndicator(
+              color: context.accents.red.withValues(alpha: 0.08),
+              icon: Icon(Icons.error_outline,
+                  color: context.accents.red, size: 16),
+              textColor: context.accents.red,
+            );
+          }
           if (row.isInserted) {
             return GridSheetRowStateIndicator(
               color: context.accents.green.withValues(alpha: 0.08),
@@ -261,6 +291,10 @@ class _RowOperationsState extends State<RowOperations> {
         },
         rowDragPreviewBuilder: _customDragPreview ? _buildDragPreview : null,
         onLoaded: (event) => gridManager = event.gridManager,
+        onRowResized: (event) {
+          status.value = 'onRowResized: ${event.rowKey.value} is now '
+              '${event.height.toStringAsFixed(0)} px tall';
+        },
         onRowReorder: (event) {
           status.value = 'onRowReorder: ${event.fromKey.value} dropped at '
               '${event.toKey.value} (insert index ${event.fromIndex} → '
@@ -305,6 +339,28 @@ class _RowOperationsState extends State<RowOperations> {
         ),
       ),
     );
+  }
+
+  // rows.validate: an expression over each row's columns, by name. A row
+  // that fails is marked failed (GridSheetRow.isFailed) and redrawn.
+  void _validateRows() {
+    final rows = gridManager.rows.filtered;
+    final results =
+        gridManager.rows.validate('PRIORITY != "High" || DONE == true', rows);
+    var failed = 0;
+    for (final row in rows) {
+      final fails = results[row.key] != GridSheetValidationResult.success;
+      if (fails) failed++;
+      if (row.isFailed != fails) {
+        row
+          ..isFailed = fails
+          ..rebuildRow();
+      }
+    }
+    status.value = failed == 0
+        ? 'rows.validate: every row passes (High priority tasks are done).'
+        : 'rows.validate: $failed High-priority task(s) not done, marked '
+            'failed (GridSheetRow.isFailed, in red).';
   }
 
   List<GridSheetColumn> _columns() {

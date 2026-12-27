@@ -18,6 +18,8 @@ class _ColumnTypesState extends State<ColumnTypes> {
   final ValueNotifier<String> status = ValueNotifier('');
 
   bool _editable = true;
+  bool _notesShown = false;
+  bool _salaryTinted = false;
 
   // GridSheetColumn.editable is only read once, at initial mount (see
   // GridSheet's _initData()) — reassigning this key forces a brand-new
@@ -47,6 +49,41 @@ class _ColumnTypesState extends State<ColumnTypes> {
             onChanged: _toggleEditable,
             tooltip: 'Toggle whether every column is editable',
           ),
+          DemoToggleButton(
+            label: 'Show Notes',
+            icon: Icons.visibility_outlined,
+            color: context.accents.purple,
+            value: _notesShown,
+            onChanged: (v) {
+              setState(() => _notesShown = v);
+              const notes = [ValueKey('col_notes'), ValueKey('col_pin')];
+              v
+                  ? gridManager.columns.unmask(notes)
+                  : gridManager.columns.mask(notes);
+              status.value = v
+                  ? 'columns.unmask: Notes shows its values. PIN stays hidden: a '
+                      'password column can\'t be unmasked.'
+                  : 'columns.mask: Notes shows \u2022\u2022\u2022\u2022 again (columns.masked: '
+                      '${gridManager.columns.masked.length} columns).';
+            },
+            tooltip:
+                'gridManager.columns.mask / unmask (GridSheetColumn.masked)',
+          ),
+          DemoToggleButton(
+            label: 'Tint Salary',
+            icon: Icons.format_color_fill,
+            color: context.accents.green,
+            value: _salaryTinted,
+            onChanged: (v) {
+              setState(() => _salaryTinted = v);
+              gridManager.columns.setCellColor(const [ValueKey('col_double')],
+                  v ? context.accents.green.withValues(alpha: 0.12) : null);
+              status.value = 'columns.setCellColor: Salary\'s cells '
+                  '${v ? 'tinted' : 'back to the row color'}. Annual has its own '
+                  'color (GridSheetColumn.withCellColor).';
+            },
+            tooltip: 'gridManager.columns.setCellColor',
+          ),
         ],
       ),
       grid: GridSheet(
@@ -58,6 +95,12 @@ class _ColumnTypesState extends State<ColumnTypes> {
         onLoaded: (event) {
           gridManager = event.gridManager;
           recordGridLoadTime();
+        },
+        // A keystroke a column's rules refuse: too long, not a number, or
+        // not matching its pattern.
+        onInputRejected: (event) {
+          status.value = 'onInputRejected: ${event.column.title} '
+              '(${event.reason.name})${event.message == null ? '' : ' — ${event.message}'}';
         },
         onCellValueChanged: (event) {
           status.value =
@@ -77,6 +120,8 @@ class _ColumnTypesState extends State<ColumnTypes> {
       'col_dropdown',
       'col_formula',
       'col_custom',
+      'col_pin',
+      'col_notes',
     ];
     const names = [
       'EMPLOYEE_NAME',
@@ -87,6 +132,8 @@ class _ColumnTypesState extends State<ColumnTypes> {
       'DEPARTMENT',
       'ANNUAL_SALARY',
       'PASSWORD',
+      'PIN',
+      'NOTES',
     ];
     const titles = [
       'Employee (text)',
@@ -97,6 +144,8 @@ class _ColumnTypesState extends State<ColumnTypes> {
       'Department (dropdown)',
       'Annual (formula)',
       'Password (custom)',
+      'PIN (password)',
+      'Notes (masked)',
     ];
     const descriptions = [
       'GridSheetColumnType.text() — free-form string input',
@@ -107,21 +156,64 @@ class _ColumnTypesState extends State<ColumnTypes> {
       'GridSheetColumnType.dropdown(options: [...]) — constrained option list',
       'GridSheetColumnType.formula() — Excel-style expression',
       'GridSheetColumnType.custom() — free-form typed value',
+      'GridSheetColumnType.password() — always shown as \u2022\u2022\u2022\u2022; can\'t be '
+          'filtered, searched or unmasked',
+      'GridSheetColumn.masked — shown as \u2022\u2022\u2022\u2022 until columns.unmask',
     ];
     const types = [
-      GridSheetColumnType.text(),
-      GridSheetColumnType.integer(),
-      GridSheetColumnType.double(),
+      // Up to 24 characters, letters only (a refused keystroke reaches
+      // onInputRejected).
+      GridSheetColumnType.text(
+          characterLimit: 24,
+          pattern: r"^[A-Za-z .'-]*$",
+          patternMessage: "Letters, spaces and . ' - only"),
+      GridSheetColumnType.integer(characterLimit: 3),
+      GridSheetColumnType.double(decimals: 2),
       GridSheetColumnType.boolean(),
       GridSheetColumnType.datetime(),
       GridSheetColumnType.dropdown(
           options: ['Engineering', 'Design', 'Sales', 'Support']),
       GridSheetColumnType.formula(),
       GridSheetColumnType.custom(),
+      GridSheetColumnType.password(),
+      GridSheetColumnType.text(),
     ];
-    const widths = [150.0, 100.0, 130.0, 110.0, 160.0, 160.0, 170.0, 140.0];
-    const sortables = [true, true, true, false, true, false, false, false];
-    const resizes = [true, true, true, false, false, false, false, false];
+    const widths = [
+      150.0,
+      100.0,
+      130.0,
+      110.0,
+      160.0,
+      160.0,
+      170.0,
+      140.0,
+      120.0,
+      180.0
+    ];
+    const sortables = [
+      true,
+      true,
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ];
+    const resizes = [
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ];
     const textAligns = [
       TextAlign.left,
       TextAlign.right,
@@ -130,6 +222,8 @@ class _ColumnTypesState extends State<ColumnTypes> {
       TextAlign.left,
       TextAlign.left,
       TextAlign.right,
+      TextAlign.left,
+      TextAlign.left,
       TextAlign.left,
     ];
     const hasTextControllers = [
@@ -141,10 +235,12 @@ class _ColumnTypesState extends State<ColumnTypes> {
       false,
       true,
       true,
+      true,
+      true,
     ];
 
     return List.generate(names.length, (i) {
-      return GridSheetColumn(
+      final column = GridSheetColumn(
         key: ValueKey(keys[i]),
         index: i,
         name: names[i],
@@ -157,7 +253,12 @@ class _ColumnTypesState extends State<ColumnTypes> {
         textAlign: textAligns[i],
         hasTextController: hasTextControllers[i],
         editable: _editable,
+        masked: keys[i] == 'col_notes',
       );
+      // The formula column's cells get their own color.
+      return keys[i] == 'col_formula'
+          ? column.withCellColor(const Color(0x14303F9F))
+          : column;
     });
   }
 
@@ -171,7 +272,9 @@ class _ColumnTypesState extends State<ColumnTypes> {
         '2021-03-14',
         'Engineering',
         '=C1 * 12',
-        '••••'
+        '••••',
+        '4821',
+        'Prefers remote'
       ],
       [
         'Liam Chen',
@@ -181,7 +284,9 @@ class _ColumnTypesState extends State<ColumnTypes> {
         '2019-07-01',
         'Design',
         '=C2 * 12',
-        '•••••'
+        '•••••',
+        '1937',
+        'Mentor for new hires'
       ],
       [
         'Noah Patel',
@@ -191,7 +296,9 @@ class _ColumnTypesState extends State<ColumnTypes> {
         '2016-11-23',
         'Sales',
         '=C3 * 12',
-        '•••'
+        '•••',
+        '6602',
+        'On leave in June'
       ],
       [
         'Maya Rodriguez',
@@ -201,7 +308,9 @@ class _ColumnTypesState extends State<ColumnTypes> {
         '2022-05-09',
         'Support',
         '=C4 * 12',
-        '••••'
+        '••••',
+        '3158',
+        'Leads the help desk'
       ],
       [
         'Ethan Kim',
@@ -211,7 +320,9 @@ class _ColumnTypesState extends State<ColumnTypes> {
         '2018-01-30',
         'Engineering',
         '=C5 * 12',
-        '•••••'
+        '•••••',
+        '7240',
+        'Visa renewal due'
       ],
     ];
     return raw.asMap().entries.map((e) {

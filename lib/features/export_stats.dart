@@ -54,6 +54,14 @@ class _DataExportStatsState extends State<DataExportStats> {
             tooltip: 'Copy to CSV keeping formula text instead of results',
           ),
           DemoActionButton(
+            label: 'Export CSV (Formatted)',
+            icon: Icons.text_format,
+            color: context.accents.green,
+            onPressed: _exportFormattedCsv,
+            tooltip: 'data.toCsv(formatted: true): values as the cells show '
+                'them, not as stored',
+          ),
+          DemoActionButton(
             label: 'Export JSON',
             icon: Icons.data_object_outlined,
             color: context.accents.blue,
@@ -66,7 +74,8 @@ class _DataExportStatsState extends State<DataExportStats> {
             icon: Icons.bar_chart_outlined,
             color: context.accents.purple,
             onPressed: _showSalaryStatistics,
-            tooltip: 'Show sum/average/min/max/median for SALARY',
+            tooltip: 'data.columnStatistics(SALARY): count, unique, blanks, '
+                'sum, average, min, max and median, typed',
           ),
           DemoActionButton(
             label: 'Row Counts',
@@ -172,11 +181,33 @@ class _DataExportStatsState extends State<DataExportStats> {
   static Object? _jsonFallback(Object? value) =>
       value is DateTime ? value.toIso8601String() : value.toString();
 
+  // data.columnStatistics: the column's statistics as typed fields (the
+  // data.statistics map holds the same, by name).
   void _showSalaryStatistics() {
-    final stats = gridManager.data.statistics(_columnKey('SALARY'));
-    showDemoDialog(context, 'data.statistics("SALARY")', stats.toString());
-    status.value =
-        'data.statistics(): sum / average / min / max / median computed';
+    final stats = gridManager.data.columnStatistics(_columnKey('SALARY'));
+    if (stats == null) return;
+    showDemoDialog(
+      context,
+      'data.columnStatistics(SALARY)',
+      'count: ${stats.count}\n'
+          'uniqueCount: ${stats.uniqueCount}\n'
+          'blanks: ${stats.blanks}\n'
+          'sum: ${stats.sum}\n'
+          'average: ${stats.average?.toStringAsFixed(2)}\n'
+          'min: ${stats.min}\n'
+          'max: ${stats.max}\n'
+          'median: ${stats.median}',
+    );
+    status.value = 'data.columnStatistics(): ${stats.count} salaries, '
+        'average ${stats.average?.toStringAsFixed(2)}';
+  }
+
+  void _exportFormattedCsv() {
+    final csv = gridManager.data.toCsv(formatted: true);
+    Clipboard.setData(ClipboardData(text: csv));
+    showDemoDialog(context, 'data.toCsv(formatted: true)', csv);
+    status.value = 'data.toCsv(formatted: true): the cells\' shown text '
+        '(decimals, dates, formatters), copied';
   }
 
   void _showRowCounts() {

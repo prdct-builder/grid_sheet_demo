@@ -30,6 +30,8 @@ class _ConditionalFormattingState extends State<ConditionalFormatting> {
   bool _stockLevelsRuleOn = false;
   bool _restockOverdueRuleOn = false;
   bool _noExpressionRuleOn = false;
+  bool _aboveAverageRuleOn = false;
+  bool _textMethodsRuleOn = false;
   int _newRowCount = 0;
 
   // Cycled by the "Price limit" button, which swaps _cellRule for one with
@@ -98,6 +100,25 @@ class _ConditionalFormattingState extends State<ConditionalFormatting> {
     scope: GridSheetFormatScope.cell,
     expression: 'RESTOCK < _today ? "#FFCDD2" : null',
     textStyle: TextStyle(color: Color(0xFFB71C1C), fontWeight: FontWeight.bold),
+  );
+
+  // Column statistics in an expression: columnAverage, columnStdev,
+  // topValue(column, n), countOf(column, value)… over the filtered rows.
+  static final _aboveAverageRule = GridSheetConditionalFormatRule(
+    name: 'PRICE',
+    scope: GridSheetFormatScope.cell,
+    expression: 'PRICE > columnAverage("PRICE") ? "#E8EAF6" : null',
+    textStyle: TextStyle(color: Color(0xFF283593), fontWeight: FontWeight.bold),
+  );
+
+  // Text methods (.contains, .startsWith, .length…) and built-in
+  // functions (upper, lower, trim, len…) on a cell's text.
+  static final _textMethodsRule = GridSheetConditionalFormatRule(
+    name: 'PRODUCT',
+    scope: GridSheetFormatScope.cell,
+    expression:
+        'PRODUCT.contains("Pro") || upper(CATEGORY) == "TOOLS" ? "#F3E5F5" : null',
+    textStyle: TextStyle(color: Color(0xFF6A1B9A)),
   );
 
   // No expression at all: matches every cell the rule covers, so its
@@ -352,6 +373,26 @@ class _ConditionalFormattingState extends State<ConditionalFormatting> {
                 'see it.',
           ),
           DemoActionButton(
+            label: _aboveAverageRuleOn
+                ? 'Above Average: ON'
+                : 'Above Average: OFF',
+            icon: Icons.insights_outlined,
+            color: context.accents.indigo,
+            onPressed: () => _toggleRule(_aboveAverageRule, _aboveAverageRuleOn,
+                (v) => _aboveAverageRuleOn = v),
+            tooltip: 'columnAverage("PRICE") in an expression: prices above '
+                'the column\'s average',
+          ),
+          DemoActionButton(
+            label:
+                _textMethodsRuleOn ? 'Text Methods: ON' : 'Text Methods: OFF',
+            icon: Icons.text_snippet_outlined,
+            color: context.accents.purple,
+            onPressed: () => _toggleRule(_textMethodsRule, _textMethodsRuleOn,
+                (v) => _textMethodsRuleOn = v),
+            tooltip: 'PRODUCT.contains("Pro") || upper(CATEGORY) == "TOOLS"',
+          ),
+          DemoActionButton(
             label:
                 _columnIndexRuleOn ? 'Column Stripe: ON' : 'Column Stripe: OFF',
             icon: Icons.view_week_outlined,
@@ -538,6 +579,8 @@ class _ConditionalFormattingState extends State<ConditionalFormatting> {
       _textOnlyRuleOn = false;
       _stockLevelsRuleOn = false;
       _restockOverdueRuleOn = false;
+      _aboveAverageRuleOn = false;
+      _textMethodsRuleOn = false;
       _noExpressionRuleOn = false;
     });
     status.value = 'formatting.clear(): all rules removed';

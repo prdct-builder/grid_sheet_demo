@@ -84,7 +84,7 @@ class _CellOperationsState extends State<CellOperations> {
         rows: _rows(),
         configuration: GridSheetConfiguration(
           enableCellSelection: true,
-          enableMultiSelection: true,
+          enableMultiSelectWithCtrl: true,
           enableCellNavigation: _enableCellNavigation,
         ),
         styleConfiguration: styleConfig(context),
@@ -94,8 +94,13 @@ class _CellOperationsState extends State<CellOperations> {
           status.value = 'Selected ${event.cells.length} cell(s)';
         },
         onCellValueChanged: (event) {
+          // cursor.isEditing: whether a cell's editor has the focus — true
+          // while the user types, false for a change made by the API.
+          final by = event.gridManager.cursor.isEditing
+              ? 'typed (cursor.isEditing)'
+              : 'set by the app';
           status.value =
-              '${event.title}: ${event.oldValue} → ${event.newValue}';
+              '${event.title}: ${event.oldValue} → ${event.newValue} — $by';
         },
       ),
     );

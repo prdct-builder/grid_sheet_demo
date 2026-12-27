@@ -421,7 +421,7 @@ class _DashboardTableCardState extends State<_DashboardTableCard> {
       conditionalFormatRules: widget.dataset.formatRules(isDark),
       configuration: GridSheetConfiguration(
         rowsPerPage: 5,
-        enableMultiSelection: true,
+        enableMultiSelectWithCtrl: true,
         enableCellSelection: true,
         enableColumnSelection: true,
         enableRowSelectionOnFirstColumnTap: true,
@@ -516,6 +516,7 @@ class _DashboardTableCardState extends State<_DashboardTableCard> {
         return null;
       case GridSheetColumnKind.text:
       case GridSheetColumnKind.custom:
+      case GridSheetColumnKind.password:
         return '';
     }
   }

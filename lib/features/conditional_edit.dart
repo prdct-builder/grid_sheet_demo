@@ -26,6 +26,8 @@ class _ConditionalEditState extends State<ConditionalEdit> {
     ValueKey('row_4'),
   ];
   static const _statusColumnKey = ValueKey('col_2');
+  static const _amountColumnKey = ValueKey<String>('col_3');
+  bool _lockLargeAmounts = false;
   static const _resetStatuses = [
     'Approved',
     'Pending',
@@ -68,6 +70,33 @@ class _ConditionalEditState extends State<ConditionalEdit> {
             color: context.accents.neutral,
             onPressed: _resetStatus,
             tooltip: 'Restore each row\'s original STATUS value',
+          ),
+          DemoToggleButton(
+            label: 'Lock Large Amounts',
+            icon: Icons.lock_outline,
+            color: context.accents.deepOrange,
+            value: _lockLargeAmounts,
+            onChanged: (v) {
+              // cells.setEditCondition: a rule in Dart, cell by cell. false
+              // locks the cell; null leaves it to the column.
+              gridManager.cells.setEditCondition(
+                _amountColumnKey,
+                v
+                    ? (row, column) =>
+                        (gridManager.cells.value(row.key, _amountColumnKey)
+                                as num? ??
+                            0) <
+                        500
+                    : null,
+              );
+              setState(() => _lockLargeAmounts = v);
+              status.value = v
+                  ? 'cells.setEditCondition: AMOUNT can\'t be edited from 500 '
+                      'up.'
+                  : 'cells.setEditCondition(null): AMOUNT is editable again.';
+            },
+            tooltip:
+                'gridManager.cells.setEditCondition(amount, (row, column) => ...)',
           ),
         ],
       ),

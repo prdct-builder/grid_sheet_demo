@@ -25,6 +25,20 @@ class _LayoutWidgetsState extends State<LayoutWidgets> {
   bool _footerBorderColor = false;
   bool _columnsHidden = false;
 
+  // GridSheetConfiguration.layout: the parts' order, edited with the
+  // arrows in the toolbar. A move GridSheetLayout refuses (e.g. the filter
+  // row away from the rows) leaves it as it was.
+  GridSheetLayout _layout = GridSheetLayout.standard;
+
+  static const _slotLabels = {
+    GridSheetLayoutSlot.topBar: 'Top bar',
+    GridSheetLayoutSlot.columnHeaders: 'Headers',
+    GridSheetLayoutSlot.filterRow: 'Filters',
+    GridSheetLayoutSlot.rows: 'Rows',
+    GridSheetLayoutSlot.bottomBar: 'Bottom bar',
+    GridSheetLayoutSlot.pagination: 'Pagination',
+  };
+
   @override
   void initState() {
     super.initState();
@@ -48,6 +62,14 @@ class _LayoutWidgetsState extends State<LayoutWidgets> {
       status: status,
       toolbar: DemoToolbar(
         sections: [
+          _layoutEditor(context),
+          DemoActionButton(
+            label: 'Reset Layout',
+            icon: Icons.restart_alt,
+            color: context.accents.blue,
+            onPressed: _resetLayout,
+            tooltip: 'Back to GridSheetLayout.standard',
+          ),
           DemoToggleButton(
             label: 'Empty Table',
             icon: Icons.inbox_outlined,
@@ -71,6 +93,14 @@ class _LayoutWidgetsState extends State<LayoutWidgets> {
             onPressed: _simulateLoading,
             tooltip: 'Show loadingIndicator for 2 seconds',
           ),
+          DemoActionButton(
+            label: 'Bulk Update Prices',
+            icon: Icons.published_with_changes,
+            color: context.accents.indigo,
+            onPressed: _bulkUpdatePrices,
+            tooltip: 'loading.run(...): the indicator shows while every row is '
+                'updated',
+          ),
           DemoToggleButton(
             label: 'Footer Border',
             icon: Icons.inbox_outlined,
@@ -84,8 +114,13 @@ class _LayoutWidgetsState extends State<LayoutWidgets> {
       grid: GridSheet(
         columns: _columns(),
         rows: _rows,
-        configuration: const GridSheetConfiguration(
+        configuration: GridSheetConfiguration(
           enableCellSelection: true,
+          // Shown, so every part the layout orders is on screen: the
+          // filter row, and the pagination bar (2 pages of 3).
+          showColumnFilters: true,
+          rowsPerPage: 3,
+          layout: _layout,
         ),
         styleConfiguration: style,
         scrollConfiguration: scrollConfig(context),
@@ -265,8 +300,102 @@ class _LayoutWidgetsState extends State<LayoutWidgets> {
     status.value = 'loading.stop(): table restored';
   }
 
+  // loading.run: the indicator is drawn before the work starts, so even a
+  // synchronous loop over many rows shows it, and it hides when the work
+  // ends (or throws).
+  Future<void> _bulkUpdatePrices() async {
+    final count = await gridManager.loading.run(() async {
+      // Stands in for fetching new prices from a server.
+      await Future<void>.delayed(const Duration(milliseconds: 800));
+      final rows = gridManager.rows.all;
+      for (final row in rows) {
+        final price = (row.data[2] as num? ?? 0) * 1.05;
+        gridManager.rows.update(
+          row.key,
+          [row.data[0], row.data[1], double.parse(price.toStringAsFixed(2))],
+        );
+      }
+      return rows.length;
+    });
+    if (!mounted) return;
+    status.value = 'loading.run(): $count price(s) raised 5%, the indicator '
+        'shown meanwhile';
+  }
+
   void _toggleFooterBorderColor() {
     setState(() => _footerBorderColor = !_footerBorderColor);
+  }
+
+  // The layout's slots, top to bottom, each with arrows moving it up (◀) or
+  // down (▶) the grid.
+  Widget _layoutEditor(BuildContext context) {
+    final slots = _layout.slots;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        border: Border.all(color: context.colors.border),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: Text('Layout:',
+                style: TextTypography.body
+                    .copyWith(color: context.colors.textSecondary)),
+          ),
+          for (final (i, slot) in slots.indexed) ...[
+            if (i > 0)
+              Icon(Icons.chevron_right,
+                  size: 14, color: context.colors.textMuted),
+            IconButton(
+              key: ValueKey('layout-up-${slot.name}'),
+              visualDensity: VisualDensity.compact,
+              iconSize: 16,
+              tooltip: 'Move ${_slotLabels[slot]} up',
+              onPressed: i == 0 ? null : () => _moveSlot(i, -1),
+              icon: const Icon(Icons.arrow_left),
+            ),
+            Text(_slotLabels[slot]!,
+                style: TextTypography.body
+                    .copyWith(color: context.colors.textPrimary)),
+            IconButton(
+              key: ValueKey('layout-down-${slot.name}'),
+              visualDensity: VisualDensity.compact,
+              iconSize: 16,
+              tooltip: 'Move ${_slotLabels[slot]} down',
+              onPressed: i == slots.length - 1 ? null : () => _moveSlot(i, 1),
+              icon: const Icon(Icons.arrow_right),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // Swaps the slot at [index] with its neighbour [delta] away, if
+  // GridSheetLayout accepts the new order.
+  void _moveSlot(int index, int delta) {
+    final slots = [..._layout.slots];
+    final other = index + delta;
+    final moved = slots[index];
+    slots[index] = slots[other];
+    slots[other] = moved;
+    try {
+      final layout = GridSheetLayout(slots);
+      setState(() => _layout = layout);
+      status.value = 'layout: GridSheetLayout(['
+          '${slots.map((s) => s.name).join(', ')}])';
+    } on ArgumentError catch (error) {
+      status.value = 'Not moved — ${error.message}';
+    }
+  }
+
+  void _resetLayout() {
+    setState(() => _layout = GridSheetLayout.standard);
+    status.value = 'layout: GridSheetLayout.standard — top bar, headers, '
+        'filters, rows, bottom bar, pagination';
   }
 }
 

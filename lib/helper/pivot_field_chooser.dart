@@ -15,8 +15,8 @@ enum PivotArea { rowArea, columnArea, valueArea }
 /// ```dart
 /// PivotFieldChooser(
 ///   fields: columns,
-///   configuration: gridKey.currentState!.pivot.configuration!,
-///   onChanged: (c) => setState(() => gridKey.currentState!.pivot.setConfiguration(c)),
+///   configuration: gridManager.pivotConfig.configuration!,
+///   onChanged: (c) => setState(() => gridManager.pivotConfig.setConfiguration(c)),
 /// )
 /// ```
 ///
@@ -290,13 +290,24 @@ class PivotFieldChooser extends StatelessWidget {
       icon: const Icon(Icons.more_vert, size: 18),
       onSelected: (action) => action(),
       itemBuilder: (_) => [
-        if (entry is GridSheetAggregateSpec)
+        if (entry is GridSheetAggregateSpec) ...[
+          // Every built-in aggregator. Distinct values suit a text field
+          // (its cell lists the values); the others need numbers.
           for (final (aggregator, name) in const [
             (GridSheetAggregators.sum, 'Sum'),
             (GridSheetAggregators.count, 'Count'),
             (GridSheetAggregators.average, 'Average'),
             (GridSheetAggregators.min, 'Min'),
             (GridSheetAggregators.max, 'Max'),
+            (GridSheetAggregators.median, 'Median'),
+            (GridSheetAggregators.stdDev, 'Standard deviation'),
+            (GridSheetAggregators.variance, 'Variance'),
+            (GridSheetAggregators.product, 'Product'),
+            (GridSheetAggregators.countNumbers, 'Count numbers'),
+            (GridSheetAggregators.distinctCount, 'Distinct count'),
+            (GridSheetAggregators.distinct, 'Distinct values'),
+            (GridSheetAggregators.first, 'First'),
+            (GridSheetAggregators.last, 'Last'),
           ])
             CheckedPopupMenuItem(
               checked: entry.aggregator.id == aggregator.id,
@@ -304,9 +315,45 @@ class PivotFieldChooser extends StatelessWidget {
                   area,
                   index,
                   GridSheetAggregateSpec(
-                      columnKey: key, aggregator: aggregator)),
+                      columnKey: key,
+                      aggregator: aggregator,
+                      showAs: entry.showAs)),
               child: Text('Summarize by $name'),
             ),
+          const PopupMenuDivider(),
+          // GridSheetAggregateSpec.showAs: the value as a share of a total,
+          // a difference from the previous bucket or a running total.
+          for (final (showAs, name) in const [
+            (GridSheetPivotShowAs.value, 'No calculation'),
+            (GridSheetPivotShowAs.percentOfGrandTotal, '% of grand total'),
+            (GridSheetPivotShowAs.percentOfRowTotal, '% of row total'),
+            (GridSheetPivotShowAs.percentOfColumnTotal, '% of column total'),
+            (
+              GridSheetPivotShowAs.percentOfParentRowTotal,
+              '% of parent row total'
+            ),
+            (
+              GridSheetPivotShowAs.differenceFromPrevious,
+              'Difference from previous'
+            ),
+            (
+              GridSheetPivotShowAs.percentDifferenceFromPrevious,
+              '% difference from previous'
+            ),
+            (GridSheetPivotShowAs.runningTotal, 'Running total'),
+          ])
+            CheckedPopupMenuItem(
+              checked: entry.showAs == showAs,
+              value: () => _replace(
+                  area,
+                  index,
+                  GridSheetAggregateSpec(
+                      columnKey: key,
+                      aggregator: entry.aggregator,
+                      showAs: showAs)),
+              child: Text('Show as: $name'),
+            ),
+        ],
         if (entry is GridSheetGroupDescriptor && _isDate(key))
           for (final part in GridSheetGroupDatePart.values)
             CheckedPopupMenuItem(

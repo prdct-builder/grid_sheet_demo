@@ -26,6 +26,7 @@ class _ColumnOperationsState extends State<ColumnOperations> {
   bool _stretchColumns = false;
   bool _enableUndoDelete = true;
   bool _wrapEnabled = false;
+  bool _priceFormat = false;
 
   GridSheetColumnInsertPosition get _insertPosition => _insertBeforeSelection
       ? GridSheetColumnInsertPosition.before
@@ -156,13 +157,22 @@ class _ColumnOperationsState extends State<ColumnOperations> {
                 'default) truncates overflowing text with an ellipsis; on, '
                 'text wraps and fills the row height.',
           ),
+          DemoToggleButton(
+            label: 'Price as \$',
+            icon: Icons.attach_money,
+            color: context.accents.green,
+            value: _priceFormat,
+            onChanged: _togglePriceFormat,
+            tooltip: 'columns.setFormatter shows Price as \$1,234.50; '
+                'columns.setParser reads typed "\$1,234.50" back as 1234.5',
+          ),
         ],
       ),
       grid: GridSheet(
         columns: _initialColumns(),
         rows: _initialRows(),
         configuration: GridSheetConfiguration(
-          enableMultiSelection: true,
+          enableMultiSelectWithCtrl: true,
           enableColumnSelection: true,
           enableColumnReorder: true,
           columnInsertPosition: _insertPosition,
@@ -178,6 +188,10 @@ class _ColumnOperationsState extends State<ColumnOperations> {
         ),
         scrollConfiguration: scrollConfig(context),
         onLoaded: (event) => gridManager = event.gridManager,
+        onColumnResized: (event) {
+          status.value = 'onColumnResized: ${event.column.title} is now '
+              '${event.width.toStringAsFixed(0)} px wide';
+        },
         onColumnReorder: (event) {
           status.value = 'onColumnReorder: ${event.fromKey.value} took '
               '${event.toKey.value}\'s place (index ${event.fromIndex} '
@@ -188,6 +202,37 @@ class _ColumnOperationsState extends State<ColumnOperations> {
         },
       ),
     );
+  }
+
+  // A column's text and its parsing, your own way: Price shows as
+  // currency, and typed currency text is read as a number.
+  void _togglePriceFormat(bool value) {
+    const price = ValueKey<String>('col_2');
+    if (value) {
+      gridManager.columns.setFormatter(price, (value,
+          {required row, required column}) {
+        if (value is! num) return null;
+        final fixed = value.toStringAsFixed(2);
+        final whole = fixed
+            .split('.')
+            .first
+            .replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]},');
+        return '\$$whole.${fixed.split('.').last}';
+      });
+      gridManager.columns.setParser(
+          price,
+          (text, {required parsed, required row, required column}) =>
+              parsed ??
+              double.tryParse(text.replaceAll(RegExp(r'[\$,\s]'), '')));
+    } else {
+      gridManager.columns.setFormatter(price, null);
+      gridManager.columns.setParser(price, null);
+    }
+    setState(() => _priceFormat = value);
+    status.value = value
+        ? 'Price: setFormatter (\$24.99) and setParser (type \$1,200 into a '
+            'price) — the values stay numbers.'
+        : 'Price back to the column\'s own format.';
   }
 
   List<GridSheetColumn> _initialColumns() {

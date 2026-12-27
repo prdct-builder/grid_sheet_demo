@@ -45,7 +45,7 @@ class _PlainGridSheetState extends State<PlainGridSheet> {
       columns: columns,
       rows: rows,
       configuration: GridSheetConfiguration(
-        enableDefaultPagination: false,
+        enablePagination: false,
         showColumnFilters: true,
       ),
       styleConfiguration: styleConfiguration,

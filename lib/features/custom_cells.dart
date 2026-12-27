@@ -81,7 +81,7 @@ class _CustomCellsState extends State<CustomCells> {
         configuration: GridSheetConfiguration(
           showColumnFilters: true,
           enableRowSelectionOnFirstColumnTap: true,
-          enableMultiSelection: true,
+          enableMultiSelectWithCtrl: true,
           enableRowHover: _enableRowHover,
         ),
         styleConfiguration: styleConfiguration,
@@ -621,18 +621,17 @@ class CustomCellsBuilder implements IGridSheetCustomCellBuilder {
         Transform.scale(
           scale: 0.8,
           child: Checkbox(
-            value: cell.gridManager.selection.containsRow(cell.row!.key),
+            // isRowSelected / onToggleRowSelection: the row's selection,
+            // checkbox style — ticking adds just this row (Shift: a range),
+            // and a row the selection rules refuse gets a disabled box.
+            value: cell.isRowSelected ?? false,
             splashRadius: 0,
             shape: const CircleBorder(),
             visualDensity: VisualDensity.compact,
             materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            onChanged: (checked) {
-              if (checked == true) {
-                cell.gridManager.selection.selectRows([cell.row!.key]);
-              } else {
-                cell.gridManager.selection.deselectRows([cell.row!.key]);
-              }
-            },
+            onChanged: cell.onToggleRowSelection == null
+                ? null
+                : (checked) => cell.onToggleRowSelection!(checked ?? false),
           ),
         )
       ],

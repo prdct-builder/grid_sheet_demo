@@ -31,6 +31,58 @@ class _PaginationState extends State<Pagination> {
   bool _selectColumnAcrossAllPages = false;
   bool _useCustomPaginationBar = false;
   bool _compactPagination = false;
+  bool _showBottomBar = true;
+  int _layoutIndex = 0;
+
+  // The layouts the "Layout" button cycles through (GridSheetConfiguration
+  // .layout), with their names.
+  static final List<(String, GridSheetLayout)> _layouts = [
+    ('Standard', GridSheetLayout.standard),
+    (
+      'Pagination Above Bottom Bar',
+      GridSheetLayout([
+        GridSheetLayoutSlot.topBar,
+        GridSheetLayoutSlot.columnHeaders,
+        GridSheetLayoutSlot.filterRow,
+        GridSheetLayoutSlot.rows,
+        GridSheetLayoutSlot.pagination,
+        GridSheetLayoutSlot.bottomBar,
+      ]),
+    ),
+    (
+      'Pagination On Top',
+      GridSheetLayout([
+        GridSheetLayoutSlot.pagination,
+        GridSheetLayoutSlot.topBar,
+        GridSheetLayoutSlot.columnHeaders,
+        GridSheetLayoutSlot.filterRow,
+        GridSheetLayoutSlot.rows,
+        GridSheetLayoutSlot.bottomBar,
+      ]),
+    ),
+    (
+      'Filters Above Headers',
+      GridSheetLayout([
+        GridSheetLayoutSlot.topBar,
+        GridSheetLayoutSlot.filterRow,
+        GridSheetLayoutSlot.columnHeaders,
+        GridSheetLayoutSlot.rows,
+        GridSheetLayoutSlot.bottomBar,
+        GridSheetLayoutSlot.pagination,
+      ]),
+    ),
+    (
+      'Custom',
+      GridSheetLayout([
+        GridSheetLayoutSlot.pagination,
+        GridSheetLayoutSlot.topBar,
+        GridSheetLayoutSlot.filterRow,
+        GridSheetLayoutSlot.columnHeaders,
+        GridSheetLayoutSlot.rows,
+        GridSheetLayoutSlot.bottomBar,
+      ]),
+    ),
+  ];
   _PaginationMode _mode = _PaginationMode.clientSide;
 
   @override
@@ -138,13 +190,31 @@ class _PaginationState extends State<Pagination> {
                 'space-saving layout. Requires the custom pagination bar, '
                 'so enabling this also turns that on.',
           ),
+          DemoToggleButton(
+            label: 'Top & Bottom Bars',
+            icon: Icons.call_to_action_outlined,
+            color: context.accents.teal,
+            value: _showBottomBar,
+            onChanged: _toggleBottomBar,
+            tooltip: 'topBarBuilder and bottomBarBuilder: bars of your own '
+                'around the table',
+          ),
+          DemoActionButton(
+            label: 'Layout: ${_layouts[_layoutIndex].$1}',
+            icon: Icons.view_agenda_outlined,
+            color: context.accents.blue,
+            onPressed: _nextLayout,
+            tooltip: 'GridSheetConfiguration.layout: the order of the top bar, '
+                'column headers, filter row, rows, bottom bar and pagination '
+                'bar. Tap for the next one.',
+          ),
         ],
       ),
       grid: GridSheet(
-        // Every one of these is only read once, at construction — the mode
-        // and the custom-bar toggle both need a fresh GridSheet element to
-        // actually take effect, hence the key derived from both.
-        key: ValueKey('pagination-$_mode-$_useCustomPaginationBar'),
+        // The paging mode is read once, at construction: a new mode needs a
+        // fresh GridSheet element, hence the key. The bars and their order
+        // follow every rebuild.
+        key: ValueKey('pagination-$_mode'),
         columns: _columns(),
         // Server-side/infinite-scroll start empty; onLoaded's initial fetch
         // (isInitialLoad, internal to the package) populates the first page
@@ -152,12 +222,14 @@ class _PaginationState extends State<Pagination> {
         rows:
             _mode == _PaginationMode.clientSide ? _generateRows(40) : const [],
         configuration: GridSheetConfiguration(
-          enableDefaultPagination: !isInfinite && !_useCustomPaginationBar,
-          enableCustomPagination: !isInfinite && _useCustomPaginationBar,
+          enablePagination: !isInfinite,
+          layout: _layouts[_layoutIndex].$2,
+          // Shown, so the layouts that move the filter row show it.
+          showColumnFilters: true,
           serverSidePagination: isServer,
           infiniteScroll: isInfinite,
           rowsPerPage: 8,
-          enableMultiSelection: true,
+          enableMultiSelectWithCtrl: true,
           enableRowSelectionOnFirstColumnTap: true,
           enableColumnSelection: true,
           selectOnlyCurrentPageRows: _selectOnlyPageRows,
@@ -166,12 +238,26 @@ class _PaginationState extends State<Pagination> {
         styleConfiguration: styleConfig(context),
         scrollConfiguration: scrollConfig(context),
         onPageChange: isRemote ? _fetchServerPage : null,
-        bottomBarBuilder: (!isInfinite && _useCustomPaginationBar)
+        topBarBuilder:
+            _showBottomBar ? (manager) => _bar('Top bar', manager) : null,
+        bottomBarBuilder:
+            _showBottomBar ? (manager) => _bar('Bottom bar', manager) : null,
+        // Null: the built-in bar. Not shown with infinite scroll.
+        paginationBuilder: _useCustomPaginationBar
             ? (manager) => GridSheetPagination(
                   gridManager: manager,
                   compactMode: _compactPagination,
                   maxPageButtons: 3,
                   showRowsPerPageSelector: false,
+                  // The app's own info after the row count, a time it measured,
+                  // and the bar kept on a single page.
+                  additionalInfo: Text(
+                    '${manager.selection.rowKeys.length} selected',
+                    style: TextTypography.caption
+                        .copyWith(color: context.colors.textMuted),
+                  ),
+                  totalTime: const Duration(milliseconds: 42),
+                  showOnSinglePage: true,
                   paginationConfiguration: PaginationConfiguration(
                     backgroundColor: context.colors.surfaceSubtle,
                     selectionColor: context.colors.primary,
@@ -367,10 +453,42 @@ class _PaginationState extends State<Pagination> {
   void _toggleCustomPaginationBar(bool value) {
     setState(() => _useCustomPaginationBar = value);
     status.value = value
-        ? 'enableCustomPagination: true — the footer below is now a fully '
-            'custom GridSheetPagination bar, restyled via PaginationConfiguration'
-        : 'enableDefaultPagination: true — back to the built-in footer';
+        ? 'paginationBuilder: a GridSheetPagination of your own, restyled via '
+            'PaginationConfiguration, in place of the built-in bar'
+        : 'paginationBuilder: null — back to the built-in pagination bar';
   }
+
+  void _toggleBottomBar(bool value) {
+    setState(() => _showBottomBar = value);
+    status.value = value
+        ? 'topBarBuilder and bottomBarBuilder: bars of your own, placed with '
+            'the pagination bar by the layout'
+        : 'topBarBuilder and bottomBarBuilder: null — the pagination bar '
+            'alone, where the layout puts it';
+  }
+
+  void _nextLayout() {
+    setState(() => _layoutIndex = (_layoutIndex + 1) % _layouts.length);
+    final (name, layout) = _layouts[_layoutIndex];
+    status.value = 'layout: $name — '
+        '${layout.slots.map((slot) => slot.name).join(" → ")}';
+  }
+
+  // A top or bottom bar: what the grid holds, read from the manager.
+  Widget _bar(String name, GridSheetManager manager) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: context.colors.surfaceSubtle,
+          border: Border(top: BorderSide(color: context.colors.border)),
+        ),
+        child: Text(
+          '$name · ${manager.rows.count} rows · '
+          '${manager.selection.rowKeys.length} selected',
+          style:
+              TextTypography.body.copyWith(color: context.colors.textSecondary),
+        ),
+      );
 
   void _toggleCompactPagination(bool value) {
     setState(() {

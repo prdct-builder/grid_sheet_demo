@@ -9,6 +9,7 @@ import 'package:grid_sheet_demo/demo/demo_home_page.dart';
 import 'package:grid_sheet_demo/demo/demo_registry.dart';
 import 'package:grid_sheet_demo/legacy/glassmorphism.dart';
 import 'package:grid_sheet_demo/legacy/import_csv.dart';
+import 'package:grid_sheet_demo/legacy/large_dataset.dart';
 import 'package:grid_sheet_demo/legacy/practice.dart';
 import 'package:grid_sheet_demo/legacy/sample.dart';
 import 'package:grid_sheet_demo/legacy/plain.dart';
@@ -81,6 +82,7 @@ class GridSheetDemoApp extends StatelessWidget {
           '/glass': (context) => const Scaffold(body: GlassmorphismGridSheet()),
           '/practice': (context) => const Scaffold(body: PracticeExample()),
           '/showcase': (context) => const Scaffold(body: ShowcaseGridSheet()),
+          '/large': (context) => const Scaffold(body: LargeDataSetGridSheet()),
           '/dashboard': (context) =>
               const Scaffold(body: TableDashboardExample()),
         },

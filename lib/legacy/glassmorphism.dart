@@ -900,9 +900,7 @@ class _GlassmorphismGridSheetState extends State<GlassmorphismGridSheet> {
         showRowBorders: false,
         rowsPerPage: _rowsPerPage,
         enableRowSelectionOnFirstColumnTap: true,
-        enableMultiSelection: true,
-        enableDefaultPagination: false,
-        enableCustomPagination: true,
+        enableMultiSelectWithCtrl: true,
         stretchColumnsToFillWidth: true,
       ),
       styleConfiguration: GridSheetStyleConfiguration(
@@ -932,7 +930,7 @@ class _GlassmorphismGridSheetState extends State<GlassmorphismGridSheet> {
                 context, cell.column, cell.row!, cell);
         }
       },
-      bottomBarBuilder: (manager) => _buildPaginationFooter(manager),
+      paginationBuilder: (manager) => _buildPaginationFooter(manager),
       onLoaded: (event) {
         gridManager = event.gridManager;
         recordGridLoadTime();
