@@ -120,6 +120,28 @@ Build the search UI you want (a text field, chips, saved searches) and call
 
 ---
 
+### Your own matching: search.setCustomMatcher
+
+Decide whether a search term matches a cell of one column. The matcher gets
+each part of a search item (`||` alternatives and `&&` parts are split
+first) and returns `true` or `false`, or `null` for the grid's own match.
+An active search runs again when it's set. Server-side grids search on the
+server, so it isn't used there.
+
+```dart
+// Phone numbers match whatever their spacing and dashes.
+gridManager.search.setCustomMatcher(phoneKey, (value, term, {required row,
+    required column}) {
+  String digits(Object? v) => '$v'.replaceAll(RegExp(r'\D'), '');
+  final wanted = digits(term);
+  return wanted.isEmpty ? null : digits(value).contains(wanted);
+});
+```
+
+In the Search demo, **Department Aliases** makes `ops` match the Workshop
+and Facilities departments, and pass every other term to the grid's own
+match. Pass `null` to remove a matcher.
+
 ## Limitations
 
 - **No highlighting of matches.** Matching rows are shown, but the matching

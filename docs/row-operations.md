@@ -184,6 +184,7 @@ await gridManager.rows.resetHeights([rowKey]);   // back to the original
 | `reorder(fromKey:, toKey:, {band})` / `resetOrder()` | Moves rows. |
 | `setHeights(heights)` / `resetHeights(keys)` / `autoFitHeights(keys)` | Row heights. |
 | `hide(keys)` / `show(keys)` / `showAll()` | Visibility. |
+| `validate(expression, rows)` | Checks each row against an expression over its columns, by name (`PRIORITY != "High" \|\| DONE == true`); returns each row key with a `GridSheetValidationResult` (`success` when it passes). Mark the rows that fail with `GridSheetRow.isFailed` and `rebuildRow()`. |
 | `pin(...)` / `pinTo(...)` / `unpin(keys)` / `unpinAll()` | See [Fixed rows](fixed-rows.md). |
 
 ### gridManager.changes (`GridSheetChangesAPI`)
@@ -192,6 +193,7 @@ await gridManager.rows.resetHeights([rowKey]);   // back to the original
 | --- | --- |
 | `inserted` / `modified` / `deleted` / `all` | Changed rows, by state. |
 | `undo(keys)` / `undoAll()` | Reverts rows to how they were loaded. |
+| `accept(keys)` / `acceptAll()` | Makes rows' changes the saved state, e.g. after a save: the marks go and there is nothing left to undo. |
 
 To change single cells rather than whole rows, see
 [Cell operations](cell-operations.md).
@@ -211,6 +213,11 @@ Fires after a row moves by drag or `reorder`.
 | `fromIndex` | Its position before the move, within its section (the scrollable rows, or its pinned band). |
 | `toIndex` | Where it was inserted, counted before the move, like `ReorderableListView.onReorder`: it ends up at `toIndex - 1` when moved down. |
 | `gridManager` | The grid. |
+
+### GridSheet.onRowResized: GridSheetRowResizedEvent
+
+Fires after the user resizes a row by its handle, with `rowKey` and the new
+`height`.
 
 ### GridSheet.onCellValueChanged
 
@@ -259,6 +266,12 @@ rowDragPreviewBuilder: (context, details) => Material(
 `GridSheet.rowStateIndicatorBuilder` colors and marks inserted, modified and
 deleted rows in their index cell. See
 [Index column](index-column.md#marking-changed-rows).
+
+A row that failed a check (`GridSheetRow.isFailed`, e.g. after
+`rows.validate`) can have its own mark: return a
+`GridSheetRowStateIndicator` with `color`, `icon` and `textColor` (the row's
+text color) for it. The Row operations demo's **Validate** marks
+High-priority tasks not yet done, in red.
 
 ### Long text
 

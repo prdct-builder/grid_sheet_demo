@@ -58,6 +58,7 @@ GridSheet(
 | `pinnedLeftColumnColor` / `pinnedRightColumnColor` | `null` | Cells in pinned columns. |
 | `hoverColorOnRow` | `null` (`selectionColor`) | The hovered row; needs `enableRowHover`. |
 | `selectionColor` | blue | Selected rows, columns and cells. |
+| `indexColumnColor` | `null` (each row's own background) | The index (row-number) column's cells. A row state color still wins; the header and filter cells keep theirs. |
 | `loadingOverlayColor` | 30 % black | Behind the loading indicator. |
 
 **Borders**
@@ -107,8 +108,10 @@ GridSheet(
 | `showBottomBarBorder` | `true` | The line above the pagination bar. |
 | `showBorderOnSelection` | `true` | Selection (and hover) as a border; `false` fills the background instead. |
 | `enableRowHover` | `false` | Highlights the row under the pointer. |
-| `showColumnHeaderRow` | `true` | Shows the header row. |
+| `highlightTappedCells` | `false` | With `enableCellSelection` off, draws the tapped cell as selected (Shift+tap a range) without selecting it: nothing goes into `gridManager.selection` or `onCellsSelected`. It's the current cell, follows keyboard navigation, and is where autofill fills from. |
+| `showColumnHeaderRow` | `true` | Shows the header row, with the column group bands. |
 | `headerHeight` / `filterHeight` | `50` / `30` | Header and filter row heights. |
+| `headerTitleMaxLines` | `1` | The most lines a header title takes (column headers, column group bands, a pivot's headers). Above 1, a title too long for its column wraps, and the header row grows to its tallest title: `headerHeight` for one line, one line more for each extra. A longer title still ends with "…". A header drawn by `cellBuilder` gets the taller row but lays out its own text; a band's builder can read `GridSheetColumnGroupCellContext.titleMaxLines`. |
 
 Row heights come from each `GridSheetRow.height`; column widths from
 `GridSheetColumn.width`.
@@ -169,6 +172,7 @@ Building it in `build` follows theme changes automatically.
 | --- | --- |
 | `gridManager.config.style` | The current style configuration (read-only). |
 | `gridManager.config.grid` / `updateGrid(configuration)` | Reads or changes the layout flags at runtime. |
+| `updateStyle(style)` | Changes the style configuration at runtime, without the parent rebuilding; a different `styleConfiguration` from the parent replaces it. |
 
 Change styling by passing a new `styleConfiguration` (rows and edits are
 kept). Toggle borders and hover without rebuilding the parent:
@@ -182,6 +186,16 @@ gridManager.config.updateGrid(
 A change made with `updateGrid` stays when the parent later passes a
 different `configuration`: only the fields the parent changed take its
 new values.
+
+```dart
+gridManager.config.updateStyle(
+  gridManager.config.style.copyWith(selectionColor: Colors.teal),
+);
+```
+
+The Style & layout demo's **Wrap Titles**, **Highlight Taps**, **Index
+Column Color** and **Teal Selection** toggles show `headerTitleMaxLines`,
+`highlightTappedCells`, `indexColumnColor` and `updateStyle`.
 
 ---
 

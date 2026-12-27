@@ -65,6 +65,9 @@ adds the pinned rows back, before and after the others.
   and export their result; `toCsv(includeFormulas: true)` exports the
   formula text (`=C1*0.1`) instead.
 - The index column is never exported.
+- **As shown.** `toCsv(formatted: true)` writes each value as its cell
+  shows it (decimals, dates, the column's formatter) instead of as stored:
+  for a file people read rather than one a program loads back.
 
 ### CSV
 
@@ -91,6 +94,10 @@ returns a map keyed by label:
 Numeric text such as `'42'` counts as a number. Pass `hideAggregateStats`
 to leave keys out.
 
+`columnStatistics(columnKey)` returns the same values typed, as
+`GridSheetColumnStatistics`, e.g. `stats.average` as a `num?`. The demo's
+**Salary Stats** shows it.
+
 ---
 
 ## Runtime API
@@ -99,12 +106,13 @@ to leave keys out.
 
 | Method | Returns |
 | --- | --- |
-| `toCsv({includeHeaders = true, includeFormulas = false, columnScope = visible, rowScope = filtered, includePinnedBands})` | A CSV string. |
+| `toCsv({includeHeaders = true, includeFormulas = false, formatted = false, columnScope = visible, rowScope = filtered, includePinnedBands})` | A CSV string. |
 | `toMaps(rows)` | One map per row, keyed by column **name**. |
 | `toMap(rowKey)` | One row as a map; `{}` if there's no such row. |
 | `toLists({columnScope = visible, rowScope = filtered, includePinnedBands})` | Rows as value lists in column order. |
 | `toGrouped({columnScope = visible})` | `GridSheetGroupedData`: the rows with their group headers, subtotals, grand total and column bands. |
 | `statistics(columnKey, {hideAggregateStats})` | The column's statistics. |
+| `columnStatistics(columnKey)` | The same statistics as typed fields (`GridSheetColumnStatistics`: `count`, `uniqueCount`, `blanks`, `nonBlanks`, `sum`, `average`, `min`, `max`, `median`), numbers rather than text; `null` for an unknown column. A masked or password column gives the count only. |
 | `groupBy(columnKey)` | All rows grouped by the column's distinct values. |
 
 Row counts, on `gridManager.rows`:

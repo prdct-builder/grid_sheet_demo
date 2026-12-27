@@ -56,6 +56,7 @@ await gridManager.reload();
 | `scheduledTime` | `null` | Reload daily at this `TimeOfDay`, locked to the clock. |
 | `showLoadingOnAutoReload` | `false` | Show `loadingIndicator` during automatic reloads too; by default they're silent. |
 | `autoStart` | `true` | Start the schedule when the grid mounts. `false` waits for `autoReload.start()`, for example from a toggle. |
+| `pauseWhileUnsaved` | `false` | Skip a scheduled reload while the user has unsaved work: a cell being edited (`cursor.isEditing`), rows in `changes`, or a delete that can still be undone. An `interval` schedule tries again at its next tick, a `scheduledTime` one every minute until it can run. A manual `reload()` always runs. The Reload demo turns it on. |
 
 Both can be set together, for example hourly plus a midnight reset.
 

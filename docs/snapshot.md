@@ -2,7 +2,7 @@
 
 A snapshot is a **checkpoint of the whole grid**: its rows and their change
 state, its columns, formulas, sorting, filters, search, conditional
-formats, pagination and pivot view. Restoring one brings all of it back and
+formats, pagination and pivot state. Restoring one brings all of it back and
 discards everything done since. Use it for "Discard changes", named
 checkpoints, or your own multi-step undo.
 
@@ -50,7 +50,7 @@ Nothing to configure: snapshots are always available through
 | Search | The terms, exact match and smart syntax. |
 | Conditional formats | The rules. |
 | Pagination | The current page and rows per page. |
-| View | The view mode and the pivot table's state. |
+| View | The view mode, and a `GridSheetPivot`'s pivot state. |
 
 Not captured: the selection, the scroll position, group expansion, open row
 panels, and the widget's configuration objects.
@@ -148,6 +148,20 @@ await gridManager.snapshots.restore(unfiltered);
 Filters are stored by column name, so they survive a change of column keys.
 
 ---
+
+### Opening a saved view: restore in onBeforeLoad
+
+Restore a snapshot in `GridSheet.onBeforeLoad` to open the grid exactly as
+it was saved (filters with their comparisons and conditions, search, sort,
+formats, page), with no flicker: the first frame already shows it.
+
+```dart
+GridSheet(
+  columns: columns,
+  rows: rows,
+  onBeforeLoad: (gridManager) => gridManager.snapshots.restore(savedView),
+)
+```
 
 ## Limitations
 

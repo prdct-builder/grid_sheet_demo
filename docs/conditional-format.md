@@ -107,6 +107,29 @@ Operators: comparison (`>`, `<`, `>=`, `<=`, `==`, `!=`), logical (`&&`,
 each other, with `_today` and with ISO date strings
 (`RESTOCK < "2024-06-01"`).
 
+Text methods on a value: `.length`, `.isEmpty`, `.isNotEmpty`,
+`.contains(x)`, `.startsWith(x)`, `.endsWith(x)`, `.toLowerCase()`,
+`.toUpperCase()`, `.trim()`, `.toString()`. Functions: `contains`,
+`startsWith`, `endsWith`, `like` (`%` and `_` wildcards),
+`equalsIgnoreCase`, `upper`, `lower`, `trim`, `length`, `isBlank`, `isIn`,
+`between`, and `year` / `month` / `day` of a date.
+
+Column statistics, over the filtered rows, each taking a column's name:
+`columnAverage`, `columnStdev`, `columnCount`, `topValue(column, n)` /
+`bottomValue(column, n)` (the n-th largest / smallest),
+`topPercentValue(column, p)` / `bottomPercentValue(column, p)`,
+`countOf(column, value)`. `countInRow(value)` counts the row's cells holding
+`value`. A column named like a function wins.
+
+```dart
+'PRICE > columnAverage("PRICE") ? "#E8EAF6" : null'      // above average
+'PRICE >= topValue("PRICE", 3) ? "#C8E6C9" : null'       // the top 3
+'PRODUCT.contains("Pro") || upper(CATEGORY) == "TOOLS" ? "#F3E5F5" : null'
+```
+
+The Conditional formatting demo's **Above Average** and **Text Methods**
+buttons add the first and the last.
+
 A row rule is evaluated once per row, unless it uses `_cell_value`,
 `_column_name` or `_column_index`; then it's evaluated for each cell, so
 one row rule can format each column differently:

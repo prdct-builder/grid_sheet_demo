@@ -42,7 +42,7 @@ On `GridSheetConfiguration`:
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `showColumnFilters` | `false` | Shows the filter row. |
-| `filterPosition` | `below` | `GridSheetFilterPosition.below` or `.above` the header row. |
+| `layout` | `null` (`GridSheetLayout.standard`) | Where the filter row goes: below the column headers by default; list `GridSheetLayoutSlot.filterRow` before `columnHeaders` to put it above them. See [Layout order](layout-widgets.md#layout-order). |
 | `filterHeight` | `30` | The filter row's height. |
 | `blanksText` | `'(Blanks)'` | Typed as a filter, shows only blank cells. |
 | `noBlanksText` | `'(Non-Blanks)'` | Typed as a filter, shows only non-blank cells. |
@@ -61,7 +61,10 @@ On `GridSheetColumn`:
 
 Type into a column's filter field and press **Enter**. Commas separate
 several values, any of which can match (`Swimming, Athletics`). Clearing the
-field and pressing Enter removes the filter.
+field and pressing Enter removes the filter. Enter applies every field
+you've edited, not only the one you're in: move a filter by cutting it from
+one field and pasting it into another. Filters set in code (`onBeforeLoad`
+included) show in their fields.
 
 ### Operators
 
@@ -76,12 +79,25 @@ With no comparison given (`auto`, the default for the filter row and for
 | `!app` | does not contain | `Orange` |
 | `app%` | starts with | `Apple` |
 | `%apple` | ends with | `Pineapple` |
-| `>100`, `>=100`, `<100`, `<=100` | greater / less than | numbers, or dates (`>2026-01-01`) |
-| `10..50` | between, inclusive | `10`, `25`, `50`, or a date range |
-| `!..10..50` | not between | below 10 or above 50 |
+| `>100`, `>=100`, `<100`, `<=100` | greater / less than | numbers, dates (`>2026-01-01`), or text in sort order (`>M`) |
+| `10..50` | between, inclusive | `10`, `25`, `50`; a date range; text (`A..N`) |
+| `!..10..50` | not between | below 10 or above 50; outside a date or text range |
 
 Text matching ignores case. Number columns (integer, double) compare as
-numbers and date columns as dates.
+numbers and date columns as dates. A formula column compares each cell by
+its result: a number as a number, text as text. Other columns (text,
+dropdown, ...) compare as text. There the comparisons that need an order
+(`>`, `<`, `>=`, `<=`, between, not between) follow the column's sort order,
+as a spreadsheet's text filters do: case-insensitive, with numbers in the
+text by value (`item 9` before `item 10`) and a number held as text as a
+number. A range ends at its value itself: `A..M` leaves out `Mary`, which
+sorts after `m`. `A..N` keeps every name starting with A to M (and a cell
+that is exactly `N`), and `!..A..N` the others. A blank cell matches none
+of them.
+
+The filter row applies what you type when you press Enter. A range with a
+side missing (`!..10`, `10..`) doesn't filter until it's complete. See also
+[Formula columns](formula-columns.md#sorting-and-filtering).
 
 ### Combining values
 
@@ -105,10 +121,15 @@ list and a list of empty items count as blank.
 
 - Filters combine with search: a row must pass both. See [Search](search.md).
 - Pinned rows are never filtered out.
+- Rows inserted or edited while filters are on (typing, the fill handle,
+  paste, find and replace, `cells.update`) stay visible even when they no
+  longer match, so a row you just changed doesn't vanish. They follow the
+  filters again as soon as the filters or the search change.
 - Filtering clears the selection and goes back to page 1.
 - With `serverSidePagination` or `infiniteScroll`, filters go to your
   `onPageChange` instead (after a 400 ms pause in typing), by column
-  name in `GridSheetPageRequest.filters` and `filterComparisons`.
+  name in `GridSheetPageRequest.filters` and `filterComparisons`
+  (condition filters in `filterConditions`).
 - With `animateRowsOnSortOrFilter`, rows cascade in after filtering.
 
 ---
@@ -124,6 +145,10 @@ list and a list of empty items count as blank.
 | `add(filters, {comparison})` | Sets the filters of the given columns, replacing their previous ones. Other columns keep theirs. |
 | `clear(key)` | Removes one column's filter. |
 | `clearAll()` | Removes every filter. |
+| `addConditions(key, conditions)` | Filters a column by conditions (`GridSheetFilterCondition`) instead of values. |
+| `valuesOf(key, {ignoring})` | The values a filter list for the column offers, as the other filters leave them. |
+| `focusColumn(name)` | Moves the focus to the column's filter field. |
+| `setCustomFilter(key, filter)` | Your own matching for a column; `null` restores the grid's. See [Your own filtering](#your-own-filtering-filterssetcustomfilter). |
 
 `comparison` defaults to `auto`, which reads operators from the values as
 in the filter row. Passing any comparison, even `contains`, matches the
@@ -160,7 +185,77 @@ the active filter) and applies filters with `filters.add`. A dropdown of the
 column's values is a common choice; see
 [Custom cells](custom-cells.md#a-custom-filter).
 
+### Your own filtering: filters.setCustomFilter
+
+`filters.setCustomFilter(key, filter)` replaces the grid's matching for one
+column with your own. The rows are filtered again at once. Pass `null` to
+go back to the grid's matching.
+
+```dart
+// Region codes: "EU" matches "eu-west", "eu-north", …
+gridManager.filters.setCustomFilter(regionKey, (value, {required filter,
+    required row, required column}) {
+  final code = '$value'.toLowerCase();
+  return filter.values.any((v) => code.startsWith('$v'.toLowerCase()));
+});
+
+// Keep a row when its tags hold every word typed, in any order.
+gridManager.filters.setCustomFilter(tagsKey, (value, {required filter,
+    required row, required column}) {
+  final typed = filter.values.join(' ').toLowerCase().split(' ');
+  final tags = '$value'.toLowerCase();
+  return typed.every(tags.contains);
+});
+
+gridManager.filters.setCustomFilter(regionKey, null); // the grid's again
+```
+
+| It gets | |
+| --- | --- |
+| `value` | The cell's value. |
+| `filter` | The column's whole filter (`GridSheetFilterEntry`): its `values` as given to `filters.add` or typed in the filter row — unsplit, so `\|\|`, `&&`, `>` and `..` are yours to read — with their `comparison`, or its `conditions` (`filters.addConditions`). |
+| `row`, `column` | The cell's row and column, to read other cells. |
+
+Return `true` to keep the row, `false` to filter it out, or `null` to let
+the grid match the value as it normally would.
+
+- It decides for every kind of filter on the column: values, conditions,
+  the filter row, and what `filters.valuesOf` lists for the other columns.
+- It's kept by column: it lasts while filters are added and cleared, and
+  follows a column rename.
+- On a pivot (`gridManager.pivotConfig.filters`) it decides for a pivot
+  column, with `row` the group's line and `value` the group's value.
+- Over server rows (`serverSidePagination`, `infiniteScroll`, a server
+  pivot) the server filters, so it isn't called.
+- Set it in `onBeforeLoad` to have it apply from the first frame (see
+  below).
+
+The other hooks for your own logic are listed in
+[Custom logic](custom-logic.md).
+
 ---
+
+### Filters on load: onBeforeLoad
+
+To open a grid already filtered, set the filters in `onBeforeLoad`. It runs
+before the first build, so the first frame shows the filtered rows: no
+second build, no flicker, and a server grid fetches once, with the filters.
+
+```dart
+GridSheet(
+  columns: columns,
+  rows: rows,
+  onBeforeLoad: (gridManager) {
+    gridManager.filters.add({statusKey: ['Open']});
+    gridManager.filters.addConditions(amountKey, const [
+      GridSheetFilterCondition(GridSheetFilterComparison.greaterThan, 100),
+    ]);
+  },
+)
+```
+
+Call the methods without awaiting them. Set a page (`pagination.goTo`) after
+the filters: a filter goes back to the first page.
 
 ## Limitations
 

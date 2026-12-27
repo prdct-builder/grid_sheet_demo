@@ -31,7 +31,7 @@ GridSheet(
     enableRowSelectionOnFirstColumnTap: true, // rows
     enableColumnSelection: true,              // columns
     enableCellSelection: true,                // cells
-    enableMultiSelection: true,               // several at once
+    enableMultiSelectWithCtrl: true,          // several, by Ctrl+tap
   ),
   onRowsSelected: (event) => debugPrint('rows: ${event.keys}'),
   onColumnsSelected: (event) => debugPrint('columns: ${event.names}'),
@@ -58,7 +58,7 @@ Every kind of selection is off by default.
 | `enableRowSelectionOnFirstColumnTap` | `false` | Row selection. The name is historical: where a tap selects a row depends on the index column, see [Where a tap selects](#where-a-tap-selects). |
 | `enableColumnSelection` | `false` | Column selection, by tapping a header. |
 | `enableCellSelection` | `false` | Cell selection. |
-| `enableMultiSelection` | `false` | Selecting several rows, columns or cells at once. See [Single and multi-selection](#single-and-multi-selection). |
+| `enableMultiSelectWithCtrl` | `false` | Selecting several rows, columns or cells: Ctrl+tap (Cmd+tap on macOS) adds or removes, a plain tap selects one. See [Single and multi-selection](#single-and-multi-selection). |
 
 The flags also gate the API: `selection.selectRows` does nothing while row
 selection is off, and the same goes for columns and cells.
@@ -72,7 +72,8 @@ All on `GridSheetConfiguration` unless noted.
 | `enableRowSelectionOnFirstColumnTap` | `false` | Row selection. |
 | `enableColumnSelection` | `false` | Column selection by header tap. |
 | `enableCellSelection` | `false` | Cell selection. |
-| `enableMultiSelection` | `false` | Several at once; Ctrl+A; the Select All checkbox. |
+| `enableMultiSelectWithCtrl` | `false` | Several, by Ctrl+tap (Cmd+tap); Ctrl+A; the Select All checkbox. |
+| `enableMultiSelection` | `false` | **Deprecated**, use `enableMultiSelectWithCtrl`. Several, every tap adding or removing. |
 | `selectOnlyCurrentPageRows` | `true` | The Select All checkbox covers the current page only. |
 | `selectColumnAcrossAllPages` | `false` | A selected column covers every page. |
 | `showBorderOnSelection` | `true` | Border (`true`) or background (`false`). |
@@ -139,19 +140,31 @@ in a different cell. With multi-selection, the selection stays.
 
 ### Single and multi-selection
 
-| | `enableMultiSelection: false` (default) | `enableMultiSelection: true` |
-| --- | --- | --- |
-| Tap an unselected item | Selects it and clears **everything** else (rows, columns and cells) | Adds it to the selection |
-| Tap a selected item | Keeps it selected | Removes it (toggles) |
-| `selectRows([a, b, c])` | Selects only `c`, the last key, like a tap | Adds `a`, `b` and `c` |
-| Ctrl+A | Nothing | Selects every row (all pages, hidden rows excluded); again deselects them |
-| Select All checkbox | Not shown | Shown, see [Rows](#rows) |
+| | Off (default) | `enableMultiSelectWithCtrl: true` | `enableMultiSelection: true` (deprecated) |
+| --- | --- | --- | --- |
+| Tap an unselected item | Selects it and clears **everything** else (rows, columns and cells) | A row or column: replaces the others of its kind and the cells; the selected columns or rows stay. A cell: clears everything else | Adds it to the selection |
+| Ctrl+tap (Cmd+tap) an unselected item | As a tap | Adds it to the selection | Adds it |
+| Tap a selected item | Keeps it selected | Deselects it; the rest stays selected | Removes it (toggles) |
+| Ctrl+tap (Cmd+tap) a selected item | As a tap | Removes it | Removes it |
+| Shift+tap | As a tap | Selects the range from the anchor (the last item a tap or Ctrl+tap selected) to it, replacing the selection | As a tap |
+| Ctrl+Shift+tap | As a tap | Adds that range to the selection | As a tap |
+| `selectRows([a, b, c])` | Selects only `c`, the last key, like a tap | Adds `a`, `b` and `c` | Adds `a`, `b` and `c` |
+| Ctrl+A | Nothing | What the Select All checkbox selects: the rows shown (page or every filtered row) with row selection on, or its cells with `enableSelectAllCells`; otherwise nothing; again deselects them | The same |
+| Select All checkbox | Not shown | Shown, see [Rows](#rows) | Shown |
 
-Multi-selection adds with a plain tap: no Ctrl or Shift key is needed, and
-Shift doesn't select a range. To select a range, call `selectRowRange`,
+With `enableMultiSelectWithCtrl`, selecting works as in a spreadsheet: a
+plain tap selects one row, column or cell, Ctrl+tap (Cmd+tap on macOS) adds
+or removes, and Shift+tap selects a range: rows as shown, columns as laid
+out, or the block of cells between the anchor and the tapped item. A Shift+tap
+with no anchor yet is a plain tap. From code, call `selectRowRange`,
 `selectColumnRange` or `selectCellRange` (see
-[Selecting a range](#selecting-a-range)), for example from your own
-Shift+Click handling.
+[Selecting a range](#selecting-a-range)).
+
+Rows and columns are selected independently there: a plain tap on a row's number keeps the selected columns, and a plain tap on a header keeps the selected rows. A plain tap on a cell still deselects everything else.
+
+`enableMultiSelection` is deprecated: every tap adds or removes there, with
+no modifier key. It keeps working until it's removed; switch to
+`enableMultiSelectWithCtrl`.
 
 Even with multi-selection, an item and its parts aren't both selected:
 
@@ -165,6 +178,8 @@ Turn on with `enableRowSelectionOnFirstColumnTap: true`. A tap selects a row
 from its index cell, or from any data cell when there's no index column and
 cell selection is off. See [Where a tap selects](#where-a-tap-selects).
 
+For a checkbox in each row, as data tables have, build the index cell from `GridSheetCellContext.isRowSelected` and `onToggleRowSelection`: see [Custom cells](custom-cells.md#a-checkbox-per-row).
+
 #### Select All checkbox
 
 The index column's header shows a checkbox that selects or deselects every
@@ -172,15 +187,27 @@ row. It needs all three of:
 
 - an index column;
 - `enableRowSelectionOnFirstColumnTap: true`;
-- `enableMultiSelection: true`.
+- `enableMultiSelectWithCtrl: true` (or the deprecated `enableMultiSelection`).
 
 It covers the current page only (`selectOnlyCurrentPageRows: true`, the
 default) or every filtered row (`false`), plus pinned rows. Hidden rows are
 never selected. When some rows are selected, it shows a dash.
 
-Ctrl+A (with `enableMultiSelection`) also toggles the rows, whether or not
-the checkbox is shown. Unlike the checkbox, it always covers every row on
-every page (hidden rows excluded), whatever `selectOnlyCurrentPageRows` says.
+Ctrl+A (Cmd+A, with `enableMultiSelectWithCtrl`) does what the checkbox does,
+whether or not the checkbox is shown, and again undoes it. It never selects
+more than the user can see and select, so an action on the selection (such
+as deleting it) can't reach rows they don't see:
+
+- Rows selectable (`enableRowSelectionOnFirstColumnTap`): the rows the
+  checkbox covers, the current page or every filtered row as
+  `selectOnlyCurrentPageRows` says, plus visible pinned rows. Never the rows
+  a filter, the search or `GridSheetRow.visible` hides, nor rows a
+  selection rule (`selection.setCanSelect`) refuses.
+- The checkbox selecting cells (`enableSelectAllCells`): those cells.
+- Otherwise nothing: no selection the user couldn't make or see.
+- In the form layout it works the same.
+- On a `GridSheetPivot`, it selects the pivot's lines, without the totals
+  with `excludeTotalsFromSelection`.
 
 The checkbox's tooltip is "Select all rows", or "Deselect all rows" when
 every row it covers is selected. Translate them with
@@ -221,7 +248,7 @@ shows a checkbox that selects or deselects **all of the group's rows** at
 once. It needs both:
 
 - `enableRowSelectionOnFirstColumnTap: true`;
-- `enableMultiSelection: true`.
+- `enableMultiSelectWithCtrl: true` (or the deprecated `enableMultiSelection`).
 
 The checkbox shows checked when all the group's rows are selected, a dash
 when some are, and empty when none are. With `selectOnlyCurrentPageRows`, it
@@ -306,9 +333,12 @@ None of these fire the selection events.
 
 ### Pivot selection
 
-While the grid shows a pivot table, `gridManager.pivot.selection` holds the
-pivot's own cell selection, through the same `GridSheetSelectionAPI` but in
-pivot keys. It's separate from the table's selection. See
+On a `GridSheetPivot`, `gridManager.selection` (the same as
+`gridManager.pivotConfig.selection`) is the pivot's selection, in pivot keys:
+a row key is a line's key, a column key a pivot column's key. Cells, lines
+(from the index column) and columns (from their headers) select as
+`configuration` says, and `onCellsSelected`, `onRowsSelected` and
+`onColumnsSelected` report them. See
 [Selection and copy](pivot.md#selection-and-copy) in the pivot doc.
 
 ---
@@ -341,7 +371,7 @@ pivot keys. It's separate from the table's selection. See
 | `void selectColumns(List<ValueKey<String>> keys)` / `deselectColumns(...)` | The same for columns. Needs column selection on. |
 | `void selectCells(List<GridSheetCell> keys)` / `deselectCells(...)` | The same for cells. Needs cell selection on. |
 
-Each fires its event. Without `enableMultiSelection`, a select call replaces
+Each fires its event. Without multi-selection (`enableMultiSelectWithCtrl`), a select call replaces
 the whole selection with its **last** key, like a tap.
 
 ### Selecting a range
@@ -355,11 +385,14 @@ the whole selection with its **last** key, like a tap.
 A range runs through the rows and columns **as they're displayed**:
 
 - **Rows** in their sorted and filtered order, across every page, with
-  pinned rows in their bands: pinned-top first, pinned-bottom last.
+  pinned rows in their bands: pinned-top first, pinned-bottom last. With
+  row grouping, in their groups as shown: a range from one row to another
+  of the same group skips the rows of other groups between them in the
+  data.
 - **Columns** in display order, pinned ones where they're shown.
-- **Hidden** rows and columns, and rows a filter or search leaves out, are
-  skipped, and can't be an end: if either end isn't displayed, nothing
-  happens.
+- **Hidden** rows and columns, rows a filter or search leaves out, and the
+  rows of collapsed groups are skipped, and can't be an end: if either end
+  isn't displayed, nothing happens.
 - The ends can come in **either order**, and a cell range's corners can be
   any two opposite ones.
 
@@ -367,7 +400,7 @@ They select through `selectRows`, `selectColumns` and `selectCells`, so
 the same rules apply:
 
 - each needs its kind of selection on;
-- with `enableMultiSelection`, the range is **added** to the selection;
+- with `enableMultiSelectWithCtrl`, the range is **added** to the selection;
 - without it, only the `to` end is selected, as a single tap would;
 - the event fires **once** for the whole range.
 
@@ -396,7 +429,7 @@ final selection = gridManager.selection;
 // Select the first row (needs enableRowSelectionOnFirstColumnTap).
 selection.selectRows([gridManager.rows.all.first.key]);
 
-// Select a block of cells (needs enableMultiSelection for more than one).
+// Select a block of cells (needs enableMultiSelectWithCtrl for more than one).
 selection.selectCells([
   for (final row in gridManager.rows.currentPage.take(3))
     GridSheetCell(row.key, amountKey),
@@ -496,8 +529,7 @@ onCellsSelected: (event) {
 
 ### Pagination bar
 
-The built-in pagination bar (`enableDefaultPagination`) shows two things
-from the selection:
+The built-in pagination bar shows two things from the selection:
 
 - **Selected count**, next to the row range: the number of selected rows,
   columns and cells together, `Selected: 0` included. It updates as you
@@ -511,11 +543,12 @@ from the selection:
 
 The bar itself only shows when there's more than one page.
 
-The built-in bar always shows both. With `enableCustomPagination`, you place
-a `GridSheetPagination` widget yourself and can turn them off with
-`showSelectedCount: false` and `showColumnStatistics: false`. A bar you
-place yourself shows the selection as of its last build, so rebuild it when
-the selection changes (for example from `onRowsSelected`,
+The built-in bar always shows both. Build a `GridSheetPagination` yourself in
+`GridSheet.paginationBuilder` to turn them off with `showSelectedCount: false`
+and `showColumnStatistics: false`; it's rebuilt as the selection changes, as
+the built-in bar is. A bar placed anywhere else (with `paginationBuilder`
+returning `SizedBox.shrink()`) shows the selection as of its last build, so
+rebuild it when the selection changes (for example from `onRowsSelected`,
 `onColumnsSelected` and `onCellsSelected`).
 
 ### Custom select-all cell
@@ -586,10 +619,43 @@ These still use the `selected…` prefix that the events dropped.
 
 ---
 
+### What can be selected: selection.setCanSelect
+
+`selectRows`, `selectColumns` and `selectCells` choose what is selected.
+`setCanSelect` decides what **may** be selected at all: return `false` for
+rows, columns or cells that must never be selected.
+
+```dart
+// Cancelled orders and the ID column can never be selected.
+gridManager.selection.setCanSelect(
+  canSelectRow: (rowKey) =>
+      gridManager.cells.value(rowKey, statusKey) != 'Cancelled',
+  canSelectColumn: (columnKey) => columnKey != idKey,
+);
+
+gridManager.selection.setCanSelect(); // everything can be selected again
+```
+
+The Selection demo's **Selection Rules** toggle keeps goalkeepers, the Goals column and their cells from being selected; **Select All → Cells** makes the checkbox select cells (`enableSelectAllCells`).
+
+- The rules hold everywhere: a tap, the keyboard, select-all (Ctrl+A, the
+  index header's checkbox) and the API all skip what they refuse, so copy,
+  delete and the selection events never include it.
+- A cell can be selected only when its row and its column can be and
+  `canSelectCell` allows it. Inside a selected row or column, a cell that
+  can't be selected isn't highlighted.
+- Setting rules deselects what's already selected and now refused, and its
+  selection events fire. Deselecting always works.
+- A call replaces every rule set before.
+- On a `GridSheetPivot`, the keys are line keys and pivot column keys, on
+  top of `excludeTotalsFromSelection`.
+
 ## Limitations
 
-- **No Shift or drag ranges.** Taps add or remove one item; select ranges
-  with `selectRowRange`, `selectColumnRange` and `selectCellRange` (see
+- **No drag ranges.** Dragging doesn't select. Shift+tap selects a range
+  with `enableMultiSelectWithCtrl` (not with the deprecated
+  `enableMultiSelection`); from code, use `selectRowRange`,
+  `selectColumnRange` and `selectCellRange` (see
   [Selecting a range](#selecting-a-range)).
 - **A column and its cells aren't selected together**; one replaces the
   other.

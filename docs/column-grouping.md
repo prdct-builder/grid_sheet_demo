@@ -81,6 +81,9 @@ GridSheetColumnGroupDescriptor(
 - **Bands** sit above the column headers, one row per nesting level, each as
   tall as the header row and in the header's colors. Columns in no group
   get an empty band.
+- **Hidden with the header row.** With `showColumnHeaderRow: false` the bands
+  don't show either, but the grouping still applies: a collapsed group keeps
+  its columns hidden, and `grouping.columns.collapse` / `expand` still work.
 - **Collapsing** a group hides its columns except `collapsedColumnKeys`;
   tap the band's chevron to collapse or expand. Collapsed columns keep
   their data and their `visible` setting.
@@ -130,8 +133,9 @@ Calls do nothing while grouping is disabled.
 
 `GridSheetColumnGroupingConfiguration.cellBuilder` builds a band; return
 `null` to keep the built-in one. The context has the `group`, its `title`,
-the `columns` it spans, `isExpanded` and `onToggleExpansion` (`null` when
-the group can't collapse):
+the `columns` it spans, `isExpanded`, `onToggleExpansion` (`null` when
+the group can't collapse) and `titleMaxLines`
+(`GridSheetConfiguration.headerTitleMaxLines`, for a title that wraps):
 
 ```dart
 cellBuilder: (band) => Container(
@@ -152,7 +156,9 @@ cellBuilder: (band) => Container(
 
 ## Limitations
 
-- **Bands have the header row's height.**
+- **Bands have the header row's height**, or more when
+  `headerTitleMaxLines` lets a long title wrap: each band row grows to its
+  tallest title.
 - **The form layout doesn't show the bands.**
 - **One group per level** for each column.
 

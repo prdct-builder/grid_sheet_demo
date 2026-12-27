@@ -51,8 +51,8 @@ On `GridSheetConfiguration`:
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `enableDefaultPagination` | `true` | Pages the rows, with the built-in bar at the bottom. |
-| `enableCustomPagination` | `false` | Pages the rows without the built-in bar; you place a bar yourself (see [Customization](#customization)). |
+| `enablePagination` | `true` | Pages the rows, with a pagination bar. `false` shows every row on one page. |
+| `layout` | `null` (`GridSheetLayout.standard`) | Where the pagination bar goes, among the grid's parts: below the bottom bar by default; list `GridSheetLayoutSlot.pagination` elsewhere in a layout of your own (above the bottom bar, at the top, ...). See [Layout order](layout-widgets.md#layout-order). Can change at runtime (`config.updateGrid`). |
 | `rowsPerPage` | `30` | Rows per page. |
 | `serverSidePagination` | `false` | Fetches each page through `onPageChange`. |
 | `infiniteScroll` | `false` | Fetches more rows through `onPageChange` as the user scrolls down; no page bar. |
@@ -65,10 +65,24 @@ On `GridSheet`:
 | Option | Meaning |
 | --- | --- |
 | `onPageChange` | `Future<GridSheetPageData> Function(GridSheetPageRequest)`. Required for server-side pagination and infinite scroll. |
-| `bottomBarBuilder` | Builds the area below the grid, for example your own pagination bar. |
+| `paginationBuilder` | `Widget Function(GridSheetManager)`: the pagination bar, in place of the built-in `GridSheetPagination`. `null` (the default) shows the built-in one. See [Your own bar](#your-own-bar). |
+| `bottomBarBuilder` | Builds a bar of your own below the table (totals, actions). The pagination bar goes below it, unless `layout` says otherwise. |
 
 To show every row on one page, turn pagination off with
-`enableDefaultPagination: false`.
+`enablePagination: false`. Server-side pagination and infinite scroll page
+whatever it says.
+
+The pagination bar shows whenever the grid pages (`enablePagination`,
+`serverSidePagination`), but not with infinite scroll:
+
+```
+┌──────────────────────┐
+│ topBarBuilder        │
+│ table                │
+│ bottomBarBuilder     │  ← the default order; `layout` puts the parts
+│ pagination bar       │    in another (e.g. pagination on top)
+└──────────────────────┘
+```
 
 ---
 
@@ -162,12 +176,13 @@ once; `goTo` and `setRowsPerPage` complete when the page has loaded.
 
 ### Your own bar
 
-Turn on `enableCustomPagination` and build a `GridSheetPagination` (or any
-widget) in `bottomBarBuilder`:
+Build a `GridSheetPagination` set up your way (or any widget) in
+`paginationBuilder`. It takes the built-in bar's place, with the same
+position:
 
 ```dart
-configuration: const GridSheetConfiguration(enableCustomPagination: true, rowsPerPage: 8),
-bottomBarBuilder: (manager) => GridSheetPagination(
+configuration: const GridSheetConfiguration(rowsPerPage: 8),
+paginationBuilder: (manager) => GridSheetPagination(
   gridManager: manager,
   maxPageButtons: 3,
   showRowsPerPageSelector: false,
@@ -188,12 +203,37 @@ bottomBarBuilder: (manager) => GridSheetPagination(
 | `showColumnStatistics` | `true` | The selected column's statistics. |
 | `showRowsPerPageSelector` | `true` | The page-size picker. |
 | `showPageNumbers` | `true` | The page-number buttons. |
-| `showGoToPage` | `true` | A field to type a page number. |
+| `showGoToPage` | `true` | A field to type a page number. Once it holds one, it follows the current page as you move with the other controls. |
 | `height` | `30` | The bar's height. |
+| `additionalInfo` | `null` | Your own widget after the row count, before the page controls (compact mode too), e.g. totals of the selected rows. It shrinks first. |
+| `totalTime` | `null` | A time you measured (e.g. your query's), shown after the row count. The grid measures nothing itself. |
+| `showOnSinglePage` | `false` | Keep the bar when the rows fit on one page: the row count, `totalTime`, `additionalInfo`, page-size menu and statistics stay, the page navigation goes. |
 | `paginationConfiguration` | `PaginationConfiguration()` | Colors (`backgroundColor`, `selectionColor`, `selectedTextColor`, `disabledColor`, `borderColor`), `textStyle`, `padding`, `iconSize`, `showBorder`, and `hideAggregateStats` (Blanks, Non-Blanks and Median by default). |
 
-A bar you build yourself shows the grid's state as of its last build;
-rebuild it when the selection changes if it shows the selected count.
+The Pagination demo's custom bar shows the selected count in `additionalInfo`, a `totalTime`, and stays on a single page (`showOnSinglePage`).
+
+- The builder is called again when the page, the rows or the selection
+  change, so a bar showing `gridManager.pagination` or the selected count
+  stays current.
+- Return `SizedBox.shrink()` for no bar at all, and place a
+  `GridSheetPagination(gridManager: ...)` (or your own controls over
+  `gridManager.pagination`) anywhere else in your layout. Placed elsewhere
+  (`topBarBuilder`, or outside the grid), it follows the page and the rows
+  as the grid rebuilds, but not a selection change on its own: rebuild it
+  from `onRowsSelected` and the like if it shows the selected count.
+- On a `GridSheetPivot`, the builder builds the pivot's bar while
+  `GridSheetPivotConfiguration.rowsPerPage` pages it; `gridManager.pagination`
+  is the pivot's pages.
+
+```dart
+// A bar of your own, in a toolbar above the grid.
+GridSheet(
+  columns: columns,
+  rows: rows,
+  paginationBuilder: (_) => const SizedBox.shrink(),
+  topBarBuilder: (manager) => GridSheetPagination(gridManager: manager, compactMode: true),
+)
+```
 
 ### Text
 
@@ -204,8 +244,11 @@ The bar's text comes from `GridSheetLocalizations` (`rowRange`,
 
 ## Limitations
 
-- **The built-in bar's options are fixed.** To change its parts, use your
-  own `GridSheetPagination` with `enableCustomPagination`.
+- **The built-in bar's options are fixed.** To change its parts, build
+  your own `GridSheetPagination` in `paginationBuilder`.
+- **`enablePagination` is fixed after mount**, like the other paging
+  options (`serverSidePagination`, `infiniteScroll`, `rowsPerPage`): to
+  switch it, give the grid a new key. `layout` can change at any time.
 - **Infinite scroll has no page bar** and doesn't page backwards: rows stay
   loaded until a sort, filter, search or reload starts over.
 - **Pinned rows are on every page**, outside the paging.

@@ -97,6 +97,18 @@ or the info's type to tell them apart.
   so it never acts on stale data.
 - Tapping an item doesn't close it; call `info.close()` from the item. See
   [Runtime API](#runtime-api).
+- To open a column's menu from your own button (a ⋮ in a custom header, a
+  toolbar), call `gridManager.columns.openMenu(columnKey, at: position)`
+  with a global position. It does nothing while column menus are off. The
+  Context menu demo's **Open Column Menu** opens it below the button:
+
+  ```dart
+  final box = context.findRenderObject() as RenderBox;
+  gridManager.columns.openMenu(
+    priceKey,
+    at: box.localToGlobal(box.size.bottomLeft(Offset.zero)),
+  );
+  ```
 
 ---
 

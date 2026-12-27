@@ -1,13 +1,17 @@
 # Pivot tables
 
-`GridSheet` can summarize its rows as a pivot table, like Excel's PivotTable:
+`GridSheetPivot` shows rows as a pivot table, like Excel's PivotTable:
 **row fields** group the rows into lines down the side, **column fields**
 group them into columns across the top, and **values** are computed from the
 rows each line and column share. It can also add grand totals, subtotals and
 averages.
 
-The pivot is read-only. It replaces the table in the grid's body and keeps
-the table's own state (rows, selection, changes, scroll) as it is, so
+`GridSheetPivot` is a `GridSheet` without the editing features. It takes the
+same parameters (rows and columns or `data`, `indexColumn`, `configuration`,
+styling, builders, events, data loading), plus `pivotConfiguration`. Its
+state is a `GridSheetState`, so its manager is a `GridSheetManager` and its
+events are the grid's own: switching between a table and a pivot is just the
+widget's name. Only how the rows and columns are grouped on screen differs.
 
 - [Quick start](#quick-start)
 - [Configuration](#configuration)
@@ -27,7 +31,9 @@ const regionKey = ValueKey<String>('region');
 const dateKey = ValueKey<String>('date');
 const amountKey = ValueKey<String>('amount');
 
-GridSheet(
+late final GridSheetManager gridManager;
+
+GridSheetPivot(
   columns: columns,
   rows: rows,
   pivotConfiguration: GridSheetPivotConfiguration(
@@ -35,56 +41,63 @@ GridSheet(
     columnFields: [GridSheetGroupDescriptor.date(dateKey, GridSheetGroupDatePart.year)],
     values: [GridSheetAggregateSpec.sum(amountKey)],
   ),
+  onLoaded: (event) => gridManager = event.gridManager,
 )
 ```
 
-| Row Labels | 2024 | 2025 | Grand Total |
-| ---------- | ---: | ---: | ----------: |
-| EU         | 150  | 200  | 350         |
-| US         | 300  | (Blanks) | 300     |
-| **Grand Total** | 450 | 200 | 650     |
+| # | Row Labels | 2024 | 2025 | Grand Total |
+| -: | ---------- | ---: | ---: | ----------: |
+| 1 | EU         | 150  | 200  | 350         |
+| 2 | US         | 300  |      | 300         |
+|   | **Grand Total** | 450 | 200 | 650     |
 
-Filters and search apply before the rows are summarized, and the pivot
-updates when rows are added, edited or removed.
+The pivot updates when its rows are added, edited or removed (through a
+table on the same `GridSheetData`, or `gridManager.cells`/`rows`).
 
 ---
 
 ## Configuration
 
-### Showing the pivot: view modes
+### The widget
 
-Which body the grid shows is set by `GridSheet.viewMode`:
+`GridSheetPivot` takes `GridSheet`'s parameters except the editing and
+table-only ones (`viewMode`, `formConfiguration`, `rowExpansionConfiguration`,
+`rowSwipeConfiguration`, `autoFillConfiguration`, `groupingConfiguration`,
+`conditionalFormatRules`, `dynamicGenerationConfiguration`, `cellBuilder`,
+the row-state, drag and reorder builders, `onCellValueChanged`,
+`onInputRejected`, `onRowReorder`, `onColumnReorder`). Its own:
 
-| `GridSheetViewMode` | Shows |
+| Parameter | |
 | --- | --- |
-| `auto` (default) | The pivot when `pivotConfiguration` is set, otherwise the table. |
-| `pivot` | The pivot. |
-| `table` | The table, even with a pivot configured. |
-| `form` | The card-based form layout. |
-| `responsive` | The form below `GridSheetFormConfiguration.breakpoint`, the table above it. |
+| `pivotConfiguration` | What the pivot summarizes and how (required). See [GridSheetPivotConfiguration](#gridsheetpivotconfiguration). |
+| `pivotCellBuilder` | A cell's content; see [Custom cells](#custom-cells-pivotcellbuilder). |
+| `onPivotRequest` | The pivot's values from a server; see [Rows from a server](#rows-from-a-server-onpivotrequest). |
 
-`auto` and `pivot` fall back to the table in these cases, and report why
-**once** through `GridSheet.onError` (`GridSheetErrorSource.pivot`):
+Like a table, it shows the **index column** by default (numbering the lines,
+and holding the filter row's clear-all button); pass `indexColumn: null` for
+none. `configuration` decides selection as for a table: cells
+(`enableCellSelection`), lines from the index column
+(`enableRowSelectionOnFirstColumnTap`) and columns from their headers
+(`enableColumnSelection`).
 
-- no `pivotConfiguration` is set (`pivot` only);
-- the configuration has no `values`;
+To show the same rows as a table and as a pivot (for example behind a
+toggle), give both widgets one `GridSheetData` (`data:`): filters, search and
+sort set in either apply to both, and the table's edits show in the pivot.
+
+The data object can be read and changed on its own too. `data.query` is
+what narrows and orders the rows (`filters`, `search`, `sort`), with labels
+ready to show (`filter.label`, `searchLabel`, `sort.label`: `Amount ↓`);
+`data.replaceRows(rows)` loads new rows for both views, like a reload, and
+keeps the query. The Pivot demo's **Show query** and **New orders** use them.
+
+The table shows instead of the pivot, and the grid reports why **once**
+through `onError` (`GridSheetErrorSource.pivot`), when:
+
+- the configuration has no `values` (for example after
+  `gridManager.pivotConfig.setValues(const [])`);
 - the rows come from a server (`serverSidePagination` or `infiniteScroll`)
   and `onPivotRequest` isn't set. See
   [Rows from a server](#rows-from-a-server-onpivotrequest).
-
-Switch views at runtime:
-
-```dart
-gridManager.config.setViewMode(GridSheetViewMode.table);
-gridManager.config.viewMode; // the view mode in effect
-```
-
-A value set this way stays until the parent passes a different
-`GridSheet.viewMode`.
-
-While the pivot shows, `GridSheet.groupingConfiguration` (row and column
-grouping of the table) is ignored. Debug builds print a warning once. The
-pagination bar is hidden.
 
 ### GridSheetPivotConfiguration
 
@@ -102,6 +115,32 @@ const GridSheetPivotConfiguration({
   int maxColumns = 500,
   bool expandedByDefault = true,
   List<GridSheetConditionalFormatRule> conditionalFormatRules = const [],
+  int? rowsPerPage,
+  bool showBlanksAsEmpty = false,
+  bool showRowItemsWithNoData = false,
+  bool showColumnItemsWithNoData = false,
+  Map<ValueKey<String>, List<Object?>> fieldItems = const {},
+  Map<ValueKey<String>, GridSheetPivotTopN> topN = const {},
+  GridSheetPivotSubtotalPosition rowSubtotalPosition =
+      GridSheetPivotSubtotalPosition.top,
+  bool repeatRowLabels = false,
+  bool valuesOnRows = false,
+  Map<ValueKey<String>, double> rowHeaderWidths = const {},
+  double? valueColumnWidth,
+  bool excludeTotalsFromSelection = false,
+  Set<int> rowLevelsWithoutSubtotals = const {},
+  Set<int> columnLevelsWithoutSubtotals = const {},
+  bool enableRowExpansion = true,
+  bool enableColumnCollapse = true,
+  bool exportCollapsedGroups = false,
+  Set<ValueKey<String>> hiddenFields = const {},
+  bool enableLineResize = false,
+  bool wrapText = false,
+  bool wrapRowLabels = false,
+  bool rowHeadersInSeparateColumns = false,
+  bool showColumnHeaderTitles = false,
+  bool boldRowLabels = false,
+  TextAlign bandTitleAlign = TextAlign.center,
 })
 ```
 
@@ -117,17 +156,146 @@ this constructor. It is immutable, with value equality and `copyWith`.
 | `showColumnGrandTotal` | `true` | A **Grand Total line** at the bottom: each column's value over all row groups. |
 | `showRowSubtotals` | `true` | With 2+ row fields, an outer group's line shows its subtotals. When `false`, it shows only its label. |
 | `showColumnSubtotals` | `true` | With 2+ column fields, each outer bucket gets a **Total** column after its inner buckets, inside its header band. |
-| `showRowAverage` | `false` | An **Average column** at the right, before the Grand Total: the mean of each line's bucket values, skipping empty ones. |
-| `showColumnAverage` | `false` | An **Average line** at the bottom, above the Grand Total: the mean of each column's values over the outermost row groups, skipping empty ones. |
+| `showRowAverage` | `false` | An **Average column** at the right, before the Grand Total: an average of each line across its buckets (see How averages are computed). |
+| `showColumnAverage` | `false` | An **Average line** at the bottom, above the Grand Total: an average of each column across the outermost row groups (see How averages are computed). |
 | `maxColumns` | `500` | The most bucket and subtotal columns shown (must be ≥ 1). Beyond it, the first ones in sort order are shown, and the cut is reported through `onError`. Totals and averages still count every bucket. |
+| `showRowItemsWithNoData` | `false` | Every item of every row field under every parent, even with no rows there — including items the grid's filters or search removed. Their cells and totals are empty. Lines a pivot filter hides stay hidden. See [Items with no data](#items-with-no-data). |
+| `showColumnItemsWithNoData` | `false` | The same for the column fields: every item as a column. `maxColumns` still caps them. |
+| `fieldItems` | `{}` | Items a field always shows, by column key, even when no row has them — e.g. all 12 months. |
+| `topN` | `{}` | Top N / Bottom N, by field column key — see [Top N / Bottom N](#top-n--bottom-n). |
+| `rowSubtotalPosition` | `top` | Where an expanded group's subtotals show: on its own line (`top`), or on a "EU Total" line below its inner groups (`bottom`). See [Layout](#layout-subtotals-repeated-labels-values-on-rows). |
+| `repeatRowLabels` | `false` | With `rowHeadersInSeparateColumns`, every line repeats its outer groups' labels. |
+| `valuesOnRows` | `false` | Several values as rows instead of columns: one line per value under each group. |
 | `expandedByDefault` | `true` | Whether row groups start expanded. |
 | `conditionalFormatRules` | `[]` | Conditional formatting for pivot cells. See [Formatting](#formatting). |
+| `rowsPerPage` | `null` | Pages the pivot's lines with a pagination bar (apart from the table's `rowsPerPage`): the built-in one or `GridSheetPivot.paginationBuilder`'s, placed among the bars as `configuration.layout` says (below the `bottomBarBuilder`'s bar by default). The Grand Total and Average lines stay in view on every page; when the lines no longer reach the current page, the pivot starts over on page 1. `null`: no paging. |
+| `showBlanksAsEmpty` | `false` | Blank field values show as empty labels instead of "(Blanks)". Display only: `lines`, `columns` and filters keep the blanks text. |
+| `rowHeaderWidths` | `{}` | The row labels column's width by row field (column key): the widest of those given. Unset, the row fields' own columns' widths. A resize or `pivotConfig.setColumnWidths` wins. |
+| `valueColumnWidth` | `null` | Every value column's width. Unset, each is as wide as its value's source column. A resize or `pivotConfig.setColumnWidths` wins. |
+| `excludeTotalsFromSelection` | `false` | Totals can't be selected — the Grand Total and Average lines, subtotal lines, and the subtotal, Average and Grand Total columns — by a tap, a line or column selection, select all or the selection API. A selected line or column highlights only its other cells. |
+| `rowLevelsWithoutSubtotals` | `{}` | Row field levels (0 the outermost) whose groups show no subtotals even with `showRowSubtotals`: their lines show only their labels. |
+| `columnLevelsWithoutSubtotals` | `{}` | Column field levels (0 the outermost) whose buckets get no subtotal columns even with `showColumnSubtotals`. |
+| `enableRowExpansion` | `true` | Row groups can be collapsed and expanded. `false`: every group expanded, no chevron, and `pivotConfig.expand` / `collapse` do nothing. |
+| `enableColumnCollapse` | `true` | An outer column bucket's band can be collapsed to its subtotals. `false`: every band expanded, no chevron. |
+| `exportCollapsedGroups` | `false` | `pivotConfig.toMaps` and `toCsv` also write the lines collapsed groups hide (as `allLines`), and `pivotConfig.formatting.styles()` gives their conditional formats. Off, they write the lines shown. |
+| `hiddenFields` | `{}` | Row and column fields (by column key) that group the pivot without showing: their labels show nowhere (screen, exports, `pivotConfig.filters.valuesOf`) and can't be filtered on. A hidden row field's groups get no line of their own. With every row field hidden, the innermost field's groups stay the lines, and the row labels column goes (on screen and in exports). |
+| `enableLineResize` | `false` | The user can drag the pivot's line heights. A dragged height lasts across rebuilds (a filter, a sort, an expansion) by line; new data clears it. |
+| `wrapText` | `false` | Row labels and values wrap onto more lines; each line is as tall as its tallest cell. A dragged height (`enableLineResize`) wins. |
+| `wrapRowLabels` | `false` | Only the row labels wrap (with `wrapText` off); lines grow to fit the labels. |
+| `rowHeadersInSeparateColumns` | `false` | With two or more row fields shown, each gets a pinned label column of its own (Excel's tabular form) instead of one indented column (compact form). Keys: `GridSheetPivotColumn.rowLabelsKeyAt(level)`; `pivotConfig.rowLabelKeys` lists them. |
+| `showColumnHeaderTitles` | `false` | The bands above the row labels show the column fields' titles, one band row per column field (`Year` over `Quarter`). |
+| `boldRowLabels` | `false` | Every row label in bold. Off, only the summary lines', the outer groups' and their "Total" lines' labels are. |
+| `bandTitleAlign` | `TextAlign.center` | Where the value columns' bands put their titles, e.g. `TextAlign.start` to line up with the row labels. The column fields' title bands stay centered. |
+
+#### Items with no data
+
+```dart
+GridSheetPivotConfiguration(
+  rowFields: [regionField, productField],
+  columnFields: [monthField],            // month bucketer on a date column
+  values: [GridSheetAggregateSpec.sum(amountKey)],
+  showRowItemsWithNoData: true,          // every product under every region
+  fieldItems: {
+    dateKey: [for (var m = 1; m <= 12; m++) DateTime(2025, m)],
+  },
+)
+```
+
+- `fieldItems` values are cell values, bucketed as the field buckets them
+  (one date per month for a month bucketer) and ordered by the field's
+  sort. A custom bucketer that reads other columns of the row sees an empty
+  row for them.
+- An item with no data shows empty cells and totals, not 0.
+- The Average line counts empty lines (as 0 for a sum or a count), so
+  "per product" divides by every product.
+- Server pivots (`onPivotRequest`) show what the server returns; these
+  options don't add items there.
+
+#### Layout: subtotals, repeated labels, values on rows
+
+```dart
+GridSheetPivotConfiguration(
+  rowFields: [regionField, productField],
+  values: [
+    GridSheetAggregateSpec.sum(amountKey),
+    GridSheetAggregateSpec.count(amountKey),
+  ],
+  rowSubtotalPosition: GridSheetPivotSubtotalPosition.bottom,
+  rowHeadersInSeparateColumns: true,
+  repeatRowLabels: true,
+  valuesOnRows: true,
+)
+```
+
+**Subtotals at the bottom** (`rowSubtotalPosition: bottom`): an expanded
+group's line shows only its label, and an "EU Total" line follows its inner
+groups with the group's values (`GridSheetPivotLine.isSubtotal`, key
+`<group key>#total`). A collapsed group shows its values on its own line.
+Only where subtotals show (`showRowSubtotals`, `rowLevelsWithoutSubtotals`).
+
+| Top (default) | Bottom |
+| --- | --- |
+| **EU** 350 · A 300 · B 50 | **EU** · A 300 · B 50 · **EU Total** 350 |
+
+**Repeated labels** (`repeatRowLabels`, with `rowHeadersInSeparateColumns`):
+each line shows its outer groups' labels in their columns (`EU | B`), not
+only the outer group's own line (`   | B`), so every line reads on its own,
+for example when copied.
+
+**Values on rows** (`valuesOnRows`, two or more values): each line is
+followed by one line per value, labelled with it ("Sum", "Count"), and the
+line itself shows only its label. The columns are the column buckets only,
+without a value level.
+
+- A value line's `GridSheetPivotLine.value` is its value; its key is
+  `<line key>#value=<value id>`. `pivotConfig.value`, `textAt`, `rowsAt`
+  and the exports read it as the line's value.
+- Each value line formats with its own value (`formatter`, `showAs`,
+  decimals).
+- In separate columns, a value line's label shows in the last label
+  column.
+- `pivotConfig.columns` lists the first value's columns: a pivot filter or
+  sort on a value column reads the first value.
+- With bottom subtotals, the value lines go under the Total line.
+
+#### Top N / Bottom N
+
+```dart
+GridSheetPivotConfiguration(
+  rowFields: [regionField, productField],
+  values: [GridSheetAggregateSpec.sum(revenueKey)],
+  topN: {
+    // The top 10 products of each region by revenue.
+    productKey: GridSheetPivotTopN(10,
+        by: GridSheetAggregateSpec.sum(revenueKey)),
+  },
+)
+```
+
+- Works on any row or column field, ranking the items within each parent.
+  `bottom: true` keeps the smallest instead.
+- `by` is the value items are ranked by. It doesn't need to be shown (rank
+  by units while showing revenue). Calculated values aren't supported.
+- Like a filter, it removes the other items' rows: subtotals and grand
+  totals add up only what's shown.
+- Ties at the cut all show, so a top 2 can show 3 items. Items without a
+  value never count.
+- It applies after the pivot's filters ("top 2 of the products the label
+  filter keeps"). Items with no data are dropped. Server pivots ignore it.
 
 **How totals are computed.** A grand total or subtotal is computed from the
 **rows** with the value's own aggregator, not by adding up the cells. That
 makes it correct for averages, minimums and maximums too: the average of a
-total is the average of all its rows. Averages (the Average column and line)
-are means of the **shown values**.
+total is the average of all its rows.
+
+**How averages are computed** (the Average column and line), by aggregator:
+
+| Value | Average column / line |
+| --- | --- |
+| `average` | The true average of the rows covered (as its Grand Total), never an average of averages. |
+| `sum`, `count`, `distinctCount`, `countNumbers` | The mean per column bucket / per row group; an empty one counts as **0**, so "per month" divides by every month. |
+| `min`, `max`, `distinct`, `median`, `stdDev`, `variance`, `product`, `first`, `last`, calculated values | Empty: an average of them means nothing. |
+| Your own aggregator | The mean of the values shown. |
 
 ### Fields: GridSheetGroupDescriptor
 
@@ -189,6 +357,11 @@ The user can also re-sort the row groups by tapping a header. See
 ```dart
 GridSheetAggregateSpec.sum(amountKey)              // id 'sum:amount', label 'Sum'
 GridSheetAggregateSpec.count(productKey)           // non-blank values
+GridSheetAggregateSpec.distinctCount(customerKey) // distinct values, a number
+GridSheetAggregateSpec.median(amountKey)           // also stdDev, variance (sample, n - 1)
+GridSheetAggregateSpec.countNumbers(amountKey)     // numeric values only (COUNT; count is COUNTA)
+GridSheetAggregateSpec.product(amountKey)
+GridSheetAggregateSpec.first(statusKey)            // first / last non-blank, in row order
 GridSheetAggregateSpec.average(amountKey)          // id 'avg:amount'
 GridSheetAggregateSpec.min(amountKey)
 GridSheetAggregateSpec.max(amountKey, label: 'Highest')
@@ -198,9 +371,97 @@ GridSheetAggregateSpec(columnKey: k, aggregator: myAggregator)
 | Member | Meaning |
 | --- | --- |
 | `columnKey` | The summarized column. Values naming an unknown column are ignored. |
-| `aggregator` | `GridSheetAggregators.sum` / `count` / `average` / `min` / `max`, or your own `GridSheetAggregator` (e.g. `GridSheetCustomAggregator`). |
+| `aggregator` | `GridSheetAggregators.sum` / `count` / `countNumbers` / `distinctCount` / `average` / `median` / `stdDev` / `variance` / `min` / `max` / `product` / `first` / `last` / `distinct`, or your own `GridSheetAggregator` (e.g. `GridSheetCustomAggregator`). |
 | `label` | Overrides the aggregator's label in headers. |
-| `id` | `'<aggregator id>:<column key>'`, e.g. `sum:amount`. This is the key of a value everywhere: sorting, server cells. |
+| `formatter` | `(value) => text`: the value's text your own way (currency, %, separators). Display only; sorting, filters and exports read the value. Never called for an empty cell. |
+| `showAs` | How the value shows — see [Show values as](#show-values-as). Default `GridSheetPivotShowAs.value`. |
+| `id` | `'<aggregator id>:<column key>'`, e.g. `sum:amount`, plus `:<showAs>` when `showAs` isn't `value`. This is the key of a value everywhere: sorting, server cells. |
+
+#### Numbers stored as text
+
+Sums, averages and the other numeric values read plain numbers, including
+text like `"20"`. Text such as `"1,234"` or `"$5"` isn't a plain number (in
+some locales `1,234` means 1.234), so it's read with the column's parser:
+
+```dart
+gridManager.columns.setParser(amountKey,
+    (text, {required parsed, required row, required column}) =>
+        num.tryParse(text.replaceAll(',', '').replaceAll('\$', '')) ?? parsed);
+```
+
+The pivot recomputes when a parser is set or cleared. Text that still isn't
+a number is left out of sums and averages but counted by `count`, and the
+pivot reports it once per column through `onError`, as a notice: for
+example `2 text values in "Amount" aren't numbers and were left out of the
+pivot's sums and averages …`.
+
+#### Calculated values
+
+A value computed from other values of the same cell, such as a margin:
+
+```dart
+GridSheetAggregateSpec.calculated(
+  name: 'margin',                       // id 'calc:margin'
+  label: 'Margin',
+  inputs: const [
+    GridSheetAggregateSpec.sum(profitKey),
+    GridSheetAggregateSpec.sum(revenueKey),
+  ],
+  calculate: (v) => v[0] is num && v[1] is num && v[1] != 0
+      ? (v[0] as num) / (v[1] as num)
+      : null,
+  formatter: (v) => '${((v as num) * 100).toStringAsFixed(1)}%',
+)
+```
+
+- The inputs are computed over the cell's rows. A total's inputs are
+  computed over all of the total's rows, so a total margin is the ratio of
+  the total sums, never a sum or an average of the cells' margins.
+- `calculate` gets the inputs' values in order (`null` for an empty one).
+  It returns the cell's value, or `null` for an empty cell. It isn't
+  called when every input is empty, and an infinite or NaN result shows
+  empty.
+- The inputs aren't shown unless you add them as values too.
+- `name` identifies the value: the pivot recomputes when the name or the
+  inputs change, not when only `calculate` does. Rename it to change the
+  formula.
+- `showAs` and `formatter` work as on any value. The Average line and
+  column are empty for it.
+- An input naming an unknown column drops the value. Group rows ignore
+  calculated values.
+- With `onPivotRequest`, the server returns the inputs' values (by their
+  ids, e.g. `sum:profit`); the pivot does the calculation.
+
+#### Show values as
+
+Set `showAs` on a value to show it relative to other cells. Add the same
+value twice to show both the amount and its share (their ids differ:
+`sum:amount` and `sum:amount:percentOfGrandTotal`).
+
+```dart
+values: [
+  GridSheetAggregateSpec.sum(amountKey,
+      formatter: (v) => '\$${(v as num).toStringAsFixed(2)}'),
+  GridSheetAggregateSpec.sum(amountKey,
+      label: '% of total', showAs: GridSheetPivotShowAs.percentOfGrandTotal),
+],
+```
+
+| `GridSheetPivotShowAs` | Shows |
+| --- | --- |
+| `value` | The computed value (default). |
+| `percentOfGrandTotal` | ÷ the whole pivot's grand total. |
+| `percentOfRowTotal` | ÷ the line's grand total. |
+| `percentOfColumnTotal` | ÷ the column's grand total. |
+| `percentOfParentRowTotal` | ÷ the parent row group's value in the same column (the Grand Total line for a top-level group). |
+| `differenceFromPrevious` | − the previous column bucket (same parent). Empty for the first bucket and total columns. |
+| `percentDifferenceFromPrevious` | (value − previous) ÷ previous. Empty when the previous is empty or 0. |
+| `runningTotal` | Sum of the buckets up to this one (same parent). Empty for total columns. |
+| `rank` | Rank among sibling row groups in the column, 1 = largest; ties share a rank. |
+
+Percentages are fractions (`0.25`) in the API and exports, shown as `25.00%`
+unless a `formatter` is set. The Average line and column are empty for any
+option but `value`.
 
 Numbers are read the same way as everywhere else in the grid: `.` as the
 decimal point and no thousands separators.
@@ -208,7 +469,7 @@ decimal point and no thousands separators.
 ### Rows from a server: onPivotRequest
 
 With `serverSidePagination` or `infiniteScroll`, the grid holds only a page
-of rows, so it can't summarize them itself. Set `GridSheet.onPivotRequest`
+of rows, so it can't summarize them itself. Set `GridSheetPivot.onPivotRequest`
 and the **server** summarizes all of them, while the grid lays them out,
 sorts, expands, totals the averages and exports just as for client rows.
 
@@ -363,15 +624,19 @@ onPivotRequest: (request) async {
 
 #### Drill-down on a server pivot
 
-`GridSheetPivotCellTappedEvent.rows` and `pivot.rowsAt` are empty because the
-rows are on the server. Use the keys instead: they are exactly what the
-server returned for that cell.
+`pivotConfig.rowsAt` is empty because the rows are on the server. Use the
+cell's group keys instead (`pivotConfig.groupKeysAt`): they are exactly what
+the server returned for that cell.
 
 ```dart
-onPivotCellTapped: (event) async {
+onCellsSelected: (event) async {
+  if (event.cells.length != 1) return;
+  final cell = event.cells.single;
+  final pivot = event.gridManager.pivotConfig;
+  final keys = pivot.groupKeysAt(cell.rowKey, cell.columnKey);
   final orders = await api.ordersWhere(
-    rowFields: configuration.rowFields, rowGroupKeys: event.rowGroupKeys,
-    columnFields: configuration.columnFields, columnGroupKeys: event.columnGroupKeys,
+    rowFields: pivot.rowFields, rowGroupKeys: keys.rowGroupKeys,
+    columnFields: pivot.columnFields, columnGroupKeys: keys.columnGroupKeys,
   );
   showOrdersDialog(orders);
 },
@@ -387,7 +652,7 @@ onPivotCellTapped: (event) async {
 
 From left to right:
 
-1. **Row labels.** Its header is the row field titles (or `Row Labels`). Its
+1. **Row labels.** Its header is the row field titles (or `Row Labels`), also in exports. Its
    key is `GridSheetPivotColumn.rowLabelsKey`.
 2. **Bucket columns**, depth-first. With nested column fields, an outer
    bucket's **Total** (subtotal) columns follow its inner buckets inside its
@@ -399,6 +664,11 @@ From left to right:
 With **one** value, a column's title is its bucket label (`Q3`, under the
 band `2025`). With **several** values, each bucket gets one column per value,
 titled `Sum of Amount`, under the bucket's labels.
+
+A header, band label (bucket, Total, Grand Total, column field title) or
+row labels title too long for its width is cut with an ellipsis and shows
+its whole text in a tooltip on hover or long-press. Titles that fit get no
+tooltip.
 
 #### Lines
 
@@ -413,7 +683,7 @@ The summary lines stay pinned at the bottom.
 
 #### Cells
 
-- An empty cell shows `blanksText`.
+- An empty cell (no rows to aggregate) shows nothing; `blanksText` labels blank row and column field values only.
 - Whole doubles show without decimals, and other doubles with up to 2
   decimals.
 - Outer group and summary lines show in bold.
@@ -429,62 +699,96 @@ survives edits, filters and re-sorting.
 
 #### Sorting
 
-Tap a header to sort the row groups by that column, within each level:
-ascending, then descending, then back to the fields' own order. An arrow
-shows the direction.
+Double-tap a header to sort the row groups by that column, within each
+level: ascending, then descending, then back to the fields' own order. The
+table's sort icon shows the direction. (A single tap selects the column,
+with `enableColumnSelection`.)
 
 - The row-labels header sorts by label.
 - Empty values go last in both directions.
 - Grand Total and Average lines stay at the bottom.
 
 Sorting is done in the grid: a server pivot isn't requested again for it.
+The pivot's sort is `gridManager.pivotConfig.sorting`, the same
+`GridSheetSortingAPI` as a table's, keyed by pivot column key.
+(`gridManager.sorting` sorts the source rows, which a pivot doesn't show in
+order.)
 
 ```dart
-gridManager.pivot.sortBy(columnKey);                       // asc, or desc if already asc
-gridManager.pivot.sortBy(columnKey, direction: GridSheetSortDirection.desc);
-gridManager.pivot.sortBy(GridSheetPivotColumn.rowLabelsKey); // by label
-gridManager.pivot.sort;       // GridSheetSortState? (key, name, direction)
-gridManager.pivot.clearSort();
+final sorting = gridManager.pivotConfig.sorting;
+await sorting.sortBy(columnKey);                        // asc, or desc if already asc
+await sorting.sortBy(columnKey, direction: GridSheetSortDirection.desc);
+await sorting.sortBy(GridSheetPivotColumn.rowLabelsKey); // by label
+sorting.keys;      // List<GridSheetSortState>, in priority order
+await sorting.clear();
 ```
 
 #### Collapsing column bands
 
 With nested column fields and `showColumnSubtotals`, tap an outer band (e.g.
 `2024`) to collapse it to its **Total** column, and tap again to expand it.
+With `showColumnHeaderRow: false` the pivot's column bands (and the value
+columns' titles) don't show; the columns, their values and a collapsed
+band's state stay as they are.
 
 #### Drill-down
 
-Set `GridSheet.onPivotCellTapped` to hear taps on values and row labels. Each
-event carries the rows behind the cell. See
-[GridSheetPivotCellTappedEvent](#gridsheetpivotcelltappedevent).
+With `enableCellSelection`, select a value or a row label, and read what's
+behind it in `onCellsSelected`: its fields and their values, and its rows.
 
-- Tapping a row label's **text** reports a tap; its chevron only expands.
-- Drags don't count as taps, and the grid's own selection keeps working.
+```dart
+onCellsSelected: (event) {
+  if (event.cells.length != 1) return;
+  final cell = event.cells.single;
+  final pivot = event.gridManager.pivotConfig;
+  // What the row and column headers say about the cell, by column name.
+  final fields = pivot.fieldValuesAt(cell.rowKey, cell.columnKey);
+  fields.rowFields;    // {'REGION': 'Europe', 'CATEGORY': 'Hardware'}
+  fields.columnFields; // {'ORDER_DATE': 'Q1 2024'}
+  // The source rows behind it.
+  final orders = pivot.rowsAt(cell.rowKey, cell.columnKey);
+  showOrdersDialog(fields, orders);
+},
+```
+
+`event.data` lists the same fields too: besides each selected column's
+values, every row and column field of the selected cells, by column name,
+with their labels (`{'REGION': ['Europe'], 'ORDER_DATE': ['Q1 2024'], ...}`).
+A subtotal line or column has only its outer fields; the Grand Total and
+Average lines and the total and average columns have none. A masked field
+shows the mask.
+
+A cell's row key is its line's key, its column key the pivot column's key
+(`GridSheetPivotColumn.rowLabelsKey` for a row label, which gives all of the
+line's rows). On a server pivot, `rowsAt` is empty: see
+[Drill-down on a server pivot](#drill-down-on-a-server-pivot).
+`fieldValuesAt` works there too.
 
 ### Snapshots
 
-`gridManager.snapshots.create()` also captures the view mode
-(`GridSheetSnapshot.viewMode`) and the pivot's state
-(`GridSheetSnapshot.pivot`, a `GridSheetPivotSnapshot`):
+`gridManager.snapshots.create()` also captures the pivot's state
+(`GridSheetSnapshot.pivot`, a `GridSheetPivotSnapshot`), and
+`gridManager.pivotConfig.createSnapshot()` captures it alone:
 
 | `GridSheetPivotSnapshot` | |
 | --- | --- |
 | `configuration` | Fields, values, totals and format rules. |
-| `sort` | The pivot sort (`pivot.sort`). |
+| `sortKeys` | The pivot's sort (`pivotConfig.sorting.keys`). |
+| `filters`, `filterComparisons`, `conditions` | The pivot's own filters (`pivotConfig.filters`). |
 | `toggledLineKeys` | Row groups whose expansion differs from `expandedByDefault`. |
 | `columnWidths` | Widths set by the user or the API. |
 | `hiddenColumnKeys` | Hidden pivot columns. |
 
-`snapshots.restore(snapshot)` brings them back, so the pivot shows as it
-was. A snapshot whose `viewMode` or `pivot` is `null` (e.g. built by hand)
-leaves those as they are. The pivot's selection isn't captured, the same as
-the table's.
+`snapshots.restore(snapshot)` (or `pivotConfig.restoreSnapshot`) brings them
+back, so the pivot shows as it was. A snapshot whose `pivot` is `null` (e.g.
+built by hand) leaves it as it is. The selection isn't captured, the same as
+a table's.
 
 ### Errors and limits
 
 | Situation | Behavior |
 | --- | --- |
-| No configuration / no values / server rows without `onPivotRequest` | The table shows; reported once through `onError`. |
+| No values / server rows without `onPivotRequest` | The table shows; reported once through `onError`. |
 | A field or value naming an unknown column | Ignored. |
 | More bucket columns than `maxColumns` | The first `maxColumns` show; `isTruncated` is `true`; reported once. Totals still count everything. |
 | `onPivotRequest` throws | Reported; previous values stay. |
@@ -498,27 +802,46 @@ their values, filters, columns or configuration change.
 
 ## Runtime API
 
-`GridSheetPivotAPI`, obtained from `GridSheetManager.pivot`
-(`GlobalKey<GridSheetState>().currentState!.pivot`, or `event.gridManager`).
+A `GridSheetPivot`'s manager is a `GridSheetManager`, obtained as for any
+grid: `onLoaded: (event) => gridManager = event.gridManager`, a
+`GlobalKey<GridSheetState>`, or any event's `gridManager`.
 
-Changes made here replace `GridSheet.pivotConfiguration` until the parent
-passes a **different** one. Pass the configuration once (e.g. a `final`
-field) and drive later changes through this API. Reads return empty results
-while `isActive` is `false`.
+### The grid's facets on a pivot
+
+| Facet | On a `GridSheetPivot` |
+| --- | --- |
+| `filters`, `search`, `sorting` | The **source rows**, as on a table; the pivot is computed again from the rows that pass. `gridManager.filters.add({categoryKey: ['Hardware']})` summarizes Hardware orders only. |
+| `selection` | The **pivot's** selection (the same as `pivotConfig.selection`): line keys and pivot column keys. |
+| `pagination` | The pivot's pages (`GridSheetPivotConfiguration.rowsPerPage`). |
+| `cells`, `rows`, `data` | The source rows (for example `cells.update` changes a value the pivot summarizes). |
+| `loading`, `reload`, `snapshots`, `config` | As on a table. |
+| `pivotConfig` | Everything about the pivot itself: below. |
+
+On a plain `GridSheet`, `pivotConfig.isActive` is `false` and its reads return
+nothing.
+
+### `gridManager.pivotConfig`
+
+A `GridSheetPivotAPI`. Changes made here replace
+`GridSheetPivot.pivotConfiguration` until the parent passes a **different**
+one. Pass the configuration once (e.g. a `final` field) and drive later
+changes through this API. Reads return empty results while `isActive` is
+`false`.
 
 ### Configuration
 
 | Member | Description |
 | --- | --- |
 | `GridSheetPivotConfiguration? configuration` | The current configuration. |
-| `bool isActive` | Whether the pivot shows: the view mode resolves to it, a configuration with a value is set, and the rows are on the client or `onPivotRequest` is set. |
+| `rowFields`, `columnFields`, `values` | Its row fields, column fields and values (empty with no configuration). |
+| `bool isActive` | Whether the pivot shows: a configuration with a value is set, and the rows are on the client or `onPivotRequest` is set. |
 | `void setConfiguration(GridSheetPivotConfiguration? c)` | Replaces the whole configuration; `null` removes it. |
 | `void setRowFields(List<GridSheetGroupDescriptor> rowFields)` | Replaces the row fields. |
 | `void setColumnFields(List<GridSheetGroupDescriptor> columnFields)` | Replaces the column fields. |
 | `void setValues(List<GridSheetAggregateSpec> values)` | Replaces the values. |
 
 ```dart
-final pivot = gridManager.pivot;
+final pivot = gridManager.pivotConfig;
 pivot.setColumnFields([GridSheetGroupDescriptor.date(dateKey, GridSheetGroupDatePart.quarter)]);
 pivot.setConfiguration(pivot.configuration!.copyWith(showRowAverage: true));
 ```
@@ -533,17 +856,21 @@ pivot.setConfiguration(pivot.configuration!.copyWith(showRowAverage: true));
 | `Object? value(ValueKey<String> lineKey, ValueKey<String> columnKey)` | The value at a line and column, as computed (not formatted); `null` when empty. |
 | `List<GridSheetRow> rowsAt(ValueKey<String> lineKey, ValueKey<String> columnKey)` | The source rows behind a value, in the grid's row order. With `rowLabelsKey`: all of the line's rows. Empty for the Average line, for unknown cells and **always for a server pivot**. |
 | `GridSheetPivotGroupKeys groupKeysAt(ValueKey<String> lineKey, ValueKey<String> columnKey)` — a `({rowGroupKeys, columnGroupKeys})` record | The group keys behind a value, outermost first. For a server pivot, these are the keys the server returned; on the client, each group's value (its bucket's sort value, e.g. `'2024-Q1'` for a quarter). Empty for summary lines and columns. |
+| `GridSheetPivotFieldValues fieldValuesAt(ValueKey<String> lineKey, ValueKey<String> columnKey)` — a `({rowFields, columnFields})` record | The row and column fields behind a cell, by source column name, outermost first, each with the cell's group label as shown: `{'REGION': 'Europe', 'CATEGORY': 'Hardware'}` and `{'ORDER_DATE': 'Q1 2024'}`. Outer fields only for subtotals; empty for the Grand Total and Average lines and total columns. Also in `onCellsSelected`'s `event.data`. |
 
 ```dart
-final eu = gridManager.pivot.lines.firstWhere((l) => l.label == 'EU');
-final y2024 = gridManager.pivot.columns.firstWhere((c) => c.path.join() == '2024');
-gridManager.pivot.value(eu.key, y2024.key);   // 150
-gridManager.pivot.rowsAt(eu.key, y2024.key);  // the 2 EU rows of 2024
+final eu = gridManager.pivotConfig.lines.firstWhere((l) => l.label == 'EU');
+final y2024 = gridManager.pivotConfig.columns.firstWhere((c) => c.path.join() == '2024');
+gridManager.pivotConfig.value(eu.key, y2024.key);   // 150
+gridManager.pivotConfig.rowsAt(eu.key, y2024.key);  // the 2 EU rows of 2024
 ```
 
 ### Sorting
 
-`sort`, `sortBy`, `clearSort`. See [Sorting](#sorting).
+`sorting`, a `GridSheetSortingAPI` keyed by pivot column key. See
+[Sorting](#sorting). The pivot's own filters (by row label or value column,
+`GridSheetPivotColumn.rowLabelsKey` or a pivot column key) are `filters`, a
+`GridSheetFiltersAPI`, and the filter row (`showColumnFilters`) sets them.
 
 ### Expansion
 
@@ -555,7 +882,7 @@ gridManager.pivot.rowsAt(eu.key, y2024.key);  // the 2 EU rows of 2024
 
 ### Selection and copy
 
-`pivot.selection` is a `GridSheetSelectionAPI`, the same API as
+`pivotConfig.selection` is a `GridSheetSelectionAPI`, the same API as
 `gridManager.selection`, but in pivot keys. A row key is a line's
 `GridSheetPivotLine.key`, and a column key is a pivot column's
 `GridSheetPivotColumn.key` (or `rowLabelsKey`). Its rows are the pivot's
@@ -565,15 +892,20 @@ following expansion and sorting.
 
 ```dart
 final eu = const ValueKey<String>('/region=EU');
-final q1 = gridManager.pivot.columns.first.key;
-gridManager.pivot.selection.selectCells([GridSheetCell(eu, q1)]);
-gridManager.pivot.selection.cellKeys; // [GridSheetCell(eu, q1)]
+final q1 = gridManager.pivotConfig.columns.first.key;
+gridManager.pivotConfig.selection.selectCells([GridSheetCell(eu, q1)]);
+gridManager.pivotConfig.selection.cellKeys; // [GridSheetCell(eu, q1)]
 ```
 
-- Cell selection follows `GridSheet.configuration`
-  (`enableCellSelection`, `enableMultiSelection`). Column selection is off.
-- It's separate from the table's selection, and it's empty while the pivot
-  isn't showing. Switching to another view mode clears it.
+- Selection follows `GridSheetPivot.configuration`, as in a table: cells
+  (`enableCellSelection`, `enableMultiSelectWithCtrl`), lines from the index
+  column (`enableRowSelectionOnFirstColumnTap`) and columns from their
+  headers (`enableColumnSelection`).
+- `gridManager.selection` is this same selection. It's empty while the pivot
+  isn't showing.
+- The grid's selection events report it: `onCellsSelected`,
+  `onRowsSelected` (line keys) and `onColumnsSelected` (pivot column keys),
+  with the pivot's manager as `event.gridManager`.
 
 | Member | Description |
 | --- | --- |
@@ -583,7 +915,7 @@ gridManager.pivot.selection.cellKeys; // [GridSheetCell(eu, q1)]
 
 ### Formatting
 
-`pivot.formatting` is a `GridSheetFormattingAPI`, the same API as
+`pivotConfig.formatting` is a `GridSheetFormattingAPI`, the same API as
 `gridManager.formatting` (`rules`, `add`, `setRules`, `clear`, `styles`).
 Its rules are `GridSheetPivotConfiguration.conditionalFormatRules`, so they
 last across recomputes, view switches and snapshots. Changing them through
@@ -605,13 +937,13 @@ that value, today's and those that appear later.
 
 | Variable | Value |
 | --- | --- |
-| `_cell_value` | The value **as computed**: a number, not the formatted text. |
+| `_cell_value` | The value **as computed**: a number, not the formatted text. A text or date field's distinct values read as the one value (`leave == "V"`), several as the cell shows them (`"V, S"`). |
 | `_column_kind` | `bucket`, `subtotal`, `grandTotal` or `average`; `null` for the row labels. Per cell. |
 | `_line_kind` | `group`, `grandTotal` or `average`. |
 | `_level` | A row group's nesting depth; 0 for the outermost groups and summary lines. |
 
 ```dart
-await gridManager.pivot.formatting.setRules([
+await gridManager.pivotConfig.formatting.setRules([
   // Totals in bold: the Grand Total line and column.
   const GridSheetConditionalFormatRule(
     name: 'totals',
@@ -631,7 +963,11 @@ await gridManager.pivot.formatting.setRules([
   `conditionalFormatIncludesPinned…` settings. Pinning is the pivot's layout
   there, not the user's choice.
 - `styles()` returns the pivot's styles keyed `<line key>|<pivot column key>`,
-  summary lines included.
+  summary lines included: the styles of the lines the exports (`toMaps`,
+  `toCsv`) write. With `exportCollapsedGroups`, that includes the lines
+  collapsed groups hide, evaluated with the same rules, fields and
+  `_cell_total_` as if shown; without it, only the lines shown. Pair them
+  for an export that keeps the conditional formats.
 - Like the table's, `setRules` returns whether the rules changed, and always
   re-applies them.
 - The table's own rules (`gridManager.formatting`) are separate and don't
@@ -666,7 +1002,7 @@ Total.
 
 | Member | Description |
 | --- | --- |
-| `List<Map<String, Object?>> toMaps({bool selectedOnly = false})` | One map per line shown: `'Row Labels'` → label, then each shown column's header → value. A header is the column's bands and title joined with ` / `, e.g. `2024 / Total`. Values are as computed. An outer line without subtotals has `null` values. With `selectedOnly`, only the lines and columns with a selected cell. |
+| `List<Map<String, Object?>> toMaps({bool selectedOnly = false})` | One map per line shown: the row labels column's header (as on screen, e.g. `Region / Product`) → label, then each shown column's header → value. A header is the column's bands and title joined with ` / `, e.g. `2024 / Total`. Values are as computed. An outer line without subtotals has `null` values. With `selectedOnly`, only the lines and columns with a selected cell. |
 | `String toCsv({bool selectedOnly = false})` | The same as CSV with a header row. Text is guarded against spreadsheet formula injection, as in `data.toCsv`. |
 
 `gridManager.data.toCsv()` still exports the **source rows**.
@@ -712,12 +1048,13 @@ reloads. The summary lines use `GridSheetPivotLine.grandTotalKey` and
 | `GridSheetGroupDescriptor`, `GridSheetGroupSort`, `GridSheetGroupSortEntry` | Fields (shared with row grouping) |
 | `GridSheetGroupBucket`, `GridSheetGroupBucketer`, `GridSheetGroupValueBucketer`, `GridSheetGroupRangeBucketer`, `GridSheetGroupDateBucketer`, `GridSheetGroupCustomBucketer`, `GridSheetGroupDatePart` | Bucketing (shared) |
 | `GridSheetAggregateSpec`, `GridSheetAggregators`, `GridSheetAggregator` | Values (shared) |
-| `GridSheetViewMode` | View selection |
-| `GridSheetPivotAPI` | `gridManager.pivot` |
+| `GridSheetPivot` | The widget (a `GridSheet`) |
+| `GridSheetPivotAPI` | `gridManager.pivotConfig` |
 | `GridSheetPivotColumn`, `GridSheetPivotColumnKind`, `GridSheetPivotLine`, `GridSheetPivotLineKind` | Layout read from the API |
-| `GridSheetPivotCellTappedEvent` | Drill-down event |
+| `GridSheetPivotCellContext`, `GridSheetPivotCellBuilder`, `GridSheetPivotCellKind` | Custom cells (`pivotCellBuilder`) |
 | `GridSheetPivotRequest`, `GridSheetPivotData`, `GridSheetPivotCellData`, `GridSheetPivotGroupingSet` | Server pivot |
 | `GridSheetPivotGroupKeys` | Group keys of a value (`groupKeysAt`) |
+| `GridSheetPivotFieldValues` | A cell's fields and their values (`fieldValuesAt`) |
 | `GridSheetPivotSnapshot` | Pivot state in a `GridSheetSnapshot` |
 | `GridSheetErrorSource.pivot` | Error source |
 
@@ -725,34 +1062,34 @@ reloads. The summary lines use `GridSheetPivotLine.grandTotalKey` and
 
 ## Events
 
-### GridSheet.onPivotCellTapped
+A `GridSheetPivot` has the grid's own events, with the same event types; each
+event's `gridManager` is the pivot's manager. They report what the user sees:
+a row key is a line's key, a column key a pivot column's key.
 
-```dart
-final void Function(GridSheetPivotCellTappedEvent event)? onPivotCellTapped;
-```
-
-### GridSheetPivotCellTappedEvent
-
-| Field | Description |
+| Event | On a pivot |
 | --- | --- |
-| `gridManager` | The grid. |
-| `GridSheetPivotLine line` | The line tapped: a row group, or the Grand Total or Average line. |
-| `GridSheetPivotColumn? column` | The column tapped; `null` for the row-labels column. |
-| `Object? value` | The value as computed; `null` for a row label or an empty cell. |
-| `List<GridSheetRow> rows` | The source rows behind the cell (all of the line's rows for a label). **Empty for a server pivot.** |
-| `List<Object?> rowGroupKeys` | The line's group keys (group values, not row keys), outermost first, as in `groupKeysAt`. |
-| `List<Object?> columnGroupKeys` | The column's group keys; empty for labels, totals and averages. |
+| `onLoaded` (`GridSheetOnLoadEvent`) | The pivot is set up; keep `event.gridManager`. |
+| `onCellsSelected` (`GridSheetCellsSelectedEvent`) | Pivot cells selected; see [Drill-down](#drill-down). |
+| `onRowsSelected` (`GridSheetRowsSelectedEvent`) | Lines selected from the index column. |
+| `onColumnsSelected` (`GridSheetColumnsSelectedEvent`) | Pivot columns selected from their headers. |
+| `onColumnResized`, `onRowResized` | The user resized a pivot column or line (`enableLineResize`). |
+| `onError` (`GridSheetErrorEvent`) | See below. |
+| `onBeforeReload`, `onAfterReload` | Around `gridManager.reload()`. |
 
 ```dart
-onPivotCellTapped: (event) => showOrdersDialog(event.rows),
+onRowsSelected: (event) {
+  final labels = [
+    for (final key in event.keys)
+      event.gridManager.pivotConfig.allLines.firstWhere((l) => l.key == key).label,
+  ];
+},
 ```
 
-### GridSheet.onError
+### onError
 
 A pivot problem is reported with `source: GridSheetErrorSource.pivot`:
 
-- why the pivot can't show (once, until the view mode or configuration
-  changes);
+- why the pivot can't show (once, until the configuration changes);
 - a column field cut at `maxColumns`;
 - a failed `onPivotRequest`.
 
@@ -764,13 +1101,13 @@ A pivot problem is reported with `source: GridSheetErrorSource.pivot`:
 
 The package has no built-in field chooser, so you can design your own and
 connect it to the API. A chooser only needs to produce a
-`GridSheetPivotConfiguration` and pass it to `gridManager.pivot`:
+`GridSheetPivotConfiguration` and pass it to `gridManager.pivotConfig`:
 
 ```dart
 PivotFieldChooser(
   fields: columns,
-  configuration: gridKey.currentState?.pivot.configuration ?? initial,
-  onChanged: (c) => setState(() => gridKey.currentState!.pivot.setConfiguration(c)),
+  configuration: gridManager.pivotConfig.configuration ?? initial,
+  onChanged: (c) => setState(() => gridManager.pivotConfig.setConfiguration(c)),
 )
 ```
 
@@ -785,9 +1122,34 @@ A chooser modeled on Excel's PivotTable Fields pane works well:
   a mouse or stylus drags at once, and a finger long-presses so the panel
   still scrolls.
 
-Pass the configuration to `GridSheet.pivotConfiguration` **once** (e.g. a
-`final` field), and make every later change through `gridManager.pivot`. A
-new configuration passed by the parent replaces changes made through the API.
+Pass the configuration to `GridSheetPivot.pivotConfiguration` **once** (e.g.
+a `final` field), and make every later change through
+`gridManager.pivotConfig`. A new configuration passed by the parent replaces
+changes made through the API.
+
+### Custom cells: pivotCellBuilder
+
+`GridSheetPivot.pivotCellBuilder` builds a cell's content from a
+`GridSheetPivotCellContext`: its `kind` (`rowLabel` or `value`), `line`,
+`column`, `field`, raw `value`, shown `text`, `isTotal` and `textStyle`.
+Return `null` to keep the pivot's own. A label's content replaces its text
+(the indent and chevron stay); a value's replaces the cell's content.
+Selection and the highlight stay the pivot's.
+
+```dart
+GridSheetPivot(
+  // ...
+  pivotCellBuilder: (cell) {
+    if (cell.kind == GridSheetPivotCellKind.value && !cell.isTotal) {
+      final amount = cell.value as num?;
+      if (amount != null && amount >= 5000) {
+        return Text(cell.text, style: cell.textStyle?.copyWith(color: Colors.green));
+      }
+    }
+    return null;
+  },
+)
+```
 
 ### Text and localization
 
@@ -796,21 +1158,21 @@ new configuration passed by the parent replaces changes made through the API.
 | `pivotGrandTotalText` | `Grand Total` | Grand Total column and line. |
 | `pivotTotalText` | `Total` | Subtotal columns inside a band. |
 | `pivotAverageText` | `Average` | Average column and line. |
-| `pivotRowLabelsText` | `Row Labels` | Row-labels header without field titles; the label key in `toMaps`/`toCsv`. |
+| `pivotRowLabelsText` | `Row Labels` | The name of a sort by row labels. The row-labels header without field titles is `GridSheetLocalizations.pivotRowLabels`, on screen and in `toMaps`/`toCsv`. |
 | `GridSheetConfiguration.blanksText` | `(Blanks)` | The blank group and empty cells. |
 
 ---
 
 ## Limitations
 
-- **Read-only.** Cells can't be edited in the pivot; edit the table, and
+- **Read-only.** Cells can't be edited in the pivot; edit the rows (in a
+  table on the same `GridSheetData`, or through `gridManager.cells`), and
   the pivot follows.
-- **No built-in field chooser.** Build one on `gridManager.pivot`; see
-  [Building a field chooser](#building-a-field-chooser).
+- **No built-in field chooser.** Build one on `gridManager.pivotConfig`;
+  see [Building a field chooser](#building-a-field-chooser).
 - **Pivot columns can't be reordered**; their order comes from the data.
 - **At most `maxColumns` bucket columns** are shown (500 by default).
-- **Table grouping and the pagination bar are off** while the pivot shows.
-- **Server pivots**: `rowsAt` and the tap event's `rows` are empty, and
+- **Server pivots**: `rowsAt` is empty (use `groupKeysAt`), and
   `GridSheetGroupSort.count` keeps the server's order.
 - **The pivot's selection isn't saved** in snapshots.
 

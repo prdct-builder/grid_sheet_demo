@@ -64,6 +64,8 @@ note.
 | [Search](search.md) | Search across all columns. |
 | [Pagination](pagination.md) | Client and server pages, infinite scroll, the pagination bar. |
 | [Pivot table](pivot.md) | Summaries by row and column fields. |
+| [Setup before load](before-load.md) | Open the grid filtered, sorted or as a saved view, without flicker. |
+| [Custom logic](custom-logic.md) | Your own filtering, sorting, search matching, parsing, formatting, edit and selection rules. |
 
 ## Data
 
@@ -82,7 +84,7 @@ note.
 | [Wrappers](wrappers.md) | Decorate header, filter and data rows. |
 | [Scrollbars](scrollbar.md) | Look, placement, external scrollbars. |
 | [Context menus](context-menu.md) | Right-click menus for cells, rows and headers. |
-| [Layout widgets](layout-widgets.md) | Top and bottom bars, placeholders, loading. |
+| [Layout widgets](layout-widgets.md) | Top and bottom bars, layout order (`GridSheetConfiguration.layout`), placeholders, loading. |
 | [Grids in dialogs](dialog.md) | Sizing, stretching columns. |
 | [Form layout](form-layout.md) | Rows as cards on narrow screens. |
 | [RTL support](rtl-support.md) | Right-to-left layouts. |

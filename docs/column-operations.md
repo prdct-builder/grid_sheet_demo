@@ -45,7 +45,7 @@ On `GridSheetConfiguration` unless noted:
 | `enableColumnReorder` | `false` | Lets scrollable columns be dragged by their header, and enables `reorder`, `setOrder` and `resetOrder`. |
 | `enableReorderOnPinnedLeftColumns` / `…RightColumns` | `false` | Lets pinned columns be dragged within their pane. |
 | `enableUndoDelete` | `true` | Deleting opens an undo window instead of deleting at once. |
-| `showColumnHeaderRow` | `true` | Shows the header row (titles, sort arrows, resize handles). |
+| `showColumnHeaderRow` | `true` | Shows the header row (titles, sort arrows, resize handles). `false` also hides the column group bands; the grouping still applies. |
 | `stretchColumnsToFillWidth` | `false` | Grows columns to fill leftover width, each up to its `maxStretchWidth`. |
 | `enableColumnSelection` | `false` | Lets a header tap select the column, which `insert`, `duplicate` and actions on the selected columns use. See [Selection](selection.md). |
 | `GridSheetColumn.resizable` | `false` | Shows the column's resize handle, and lets `setWidths`, `resetWidths` and `autoFitWidths` change it. |
@@ -174,6 +174,9 @@ All three skip columns that aren't `resizable`.
 | `setOrder(keys)` / `resetOrder()` | Sets the whole order; restores the original order. |
 | `setWidths(widths)` / `resetWidths(keys)` / `autoFitWidths(keys)` | Changes widths. |
 | `setWrap(keys, wrap)` | Turns wrapping on or off. |
+| `setCellColor(keys, color)` | Sets the columns' own cell background (`GridSheetColumn.cellColor`); `null` removes it. |
+| `mask(keys)` / `unmask(keys)` / `masked` | Hides columns' values behind a mask, shows them again, and lists the hidden ones (password columns stay hidden). See [Column types](column-types.md). |
+| `openMenu(key, {at})` | Opens the column's context menu at a global position, as a right-click on its header does, e.g. from a button in a custom header. See [Context menu](context-menu.md). |
 | `pin(...)` / `pinTo(...)` / `unpin(keys)` / `unpinAll()` | Pins columns. See [Fixed columns](fixed-columns.md). |
 
 ```dart
@@ -209,6 +212,12 @@ onColumnReorder: (event) => prefs.saveColumnOrder(
   event.gridManager.columns.all.map((c) => c.name).toList(),
 ),
 ```
+
+### GridSheet.onColumnResized: GridSheetColumnResizedEvent
+
+Fires after the user resizes a column by its header edge, with the `column`
+and the new `width`, e.g. to save the layout. The Column operations demo
+reports it in its status line.
 
 ### GridSheet.undoDeleteBuilder: GridSheetUndoDeleteEvent
 
@@ -249,6 +258,34 @@ styleConfiguration: GridSheetStyleConfiguration(
 ```
 
 ---
+
+### Your own parsing and formatting
+
+`columns.setParser` decides how typed, pasted and replaced text becomes the
+stored value. It gets the grid's own result as `parsed`; return it to keep
+the grid's parsing. `cells.update` stores values as given.
+
+```dart
+gridManager.columns.setParser(weightKey, (text, {required parsed,
+    required row, required column}) {
+  final number = text.replaceAll('kg', '').replaceAll(',', '.').trim();
+  return double.tryParse(number) ?? parsed;
+});
+```
+
+`columns.setFormatter` decides the text cells show, their overflow tooltip,
+column autofit and `data.toCsv(formatted: true)`. Return `null` for the
+grid's own text. The stored value doesn't change, the editor starts from the
+grid's text, filters match on the grid's text, and masked columns still
+show the mask.
+
+```dart
+gridManager.columns.setFormatter(priceKey, (value, {required row,
+    required column}) =>
+    value is num ? '\$${value.toStringAsFixed(2)}' : null);
+```
+
+Pass `null` to either to restore the grid's own. Both are kept by column key.
 
 ## Limitations
 

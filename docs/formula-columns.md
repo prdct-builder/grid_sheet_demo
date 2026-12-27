@@ -150,6 +150,13 @@ parse is only printed to the debug console when there's no `onError`.
 Sorting and filtering use the computed results, so a filter like
 `TOTAL = 260` matches the cells showing 260.
 
+A filter on a formula column compares each cell by its result: a number
+compares as a number (`>50` matches 200, `10..50` is a range), text as text
+(`app%`, `contains`). A filter value also matches a cell whose formula text
+contains it (`*2` finds `=QTY*2`). Value and condition filters
+(`filters.addConditions`) read results that are up to date, also on pages
+not shown since their inputs changed.
+
 ---
 
 ## Runtime API

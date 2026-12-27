@@ -65,6 +65,7 @@ row's `data` list.
 | `GridSheetColumnType.dropdown(options: [...])` | `String` | Popup menu of `options` | The chosen option |
 | `GridSheetColumnType.formula({showFormulaOnFocus = true})` | The computed result | Text field showing the formula | A formula when it starts with `=`; see [Formula columns](formula-columns.md) |
 | `GridSheetColumnType.custom()` | Anything | Text field, or your own cell | The text; a custom column can't convert text back |
+| `GridSheetColumnType.password()` | `String` | Obscured text field | The text; shown as a fixed mask, never exported, copied or searched |
 
 Text that doesn't parse for its type is kept as the text, and blank text is
 stored as `null`.
@@ -95,6 +96,10 @@ required.
 | `maxStretchWidth` | `null` | The most this column grows under `stretchColumnsToFillWidth`. |
 | `filterHint` | `'Search..'` | The hint in the column's filter field. See [Filters](filters.md). |
 | `conditionalEditExpression` | `null` | An expression deciding per cell whether it can be edited. See [Conditional editability](conditional-edit.md). |
+| `decimals` | `3` for a double column | Digits shown after the point, and the most that can be typed; set with `GridSheetColumnType.double(decimals: 2)`. |
+| `characterLimit` | `null` | The most characters a cell takes; set with `GridSheetColumnType.text(characterLimit: 24)` (or `integer` / `double`). |
+| `masked` | `false` | Hides the values behind a mask until `columns.unmask([key])`. The values don't change; a masked column is read-only, isn't searched, filtered from its header or exported as values. |
+| `cellColor` | `null` | A background for the column's cells; `column.withCellColor(color)`, or `columns.setCellColor([key], color)` at runtime. Selection, hover and conditional formats draw over it. |
 
 ---
 
@@ -120,6 +125,27 @@ The same conversion applies to paste (`cells.pasteText`) and
 find-and-replace (`cells.findAndReplace`). `cells.update` and
 `cells.updateAll` store the value exactly as given, so pass the type the
 column holds (`42`, not `'42'`).
+
+### Input rules
+
+Text and number types take `characterLimit`, `pattern` (a regular
+expression, as a string, the whole text must match as it's typed: allow
+every prefix of a valid value, `[A-Z]{0,3}` not `[A-Z]{3}`) and
+`patternMessage`, shown under the cell; a double takes `decimals`. A
+keystroke that breaks a rule is refused, and `GridSheet.onInputRejected`
+reports it:
+
+```dart
+GridSheetColumnType.text(
+  characterLimit: 24,
+  pattern: r"^[A-Za-z .'-]*$",
+  patternMessage: 'Letters only',
+),
+GridSheetColumnType.double(decimals: 2),
+```
+
+The Column types demo sets these on its Text, Integer and Double columns,
+and adds a password column and a masked one (**Show Notes** unmasks it).
 
 ### Sorting
 
@@ -181,10 +207,15 @@ See [Cell operations](cell-operations.md) and [Column operations](column-operati
 
 ## Events
 
-No events of its own. An edit in any column fires
+An edit in any column fires
 `GridSheet.onCellValueChanged`, with `oldValue` and `newValue` as stored:
 typed (`42`, not `'42'`) for an integer column. See
 [Cell operations](cell-operations.md).
+
+`GridSheet.onInputRejected` (`GridSheetInputRejectedEvent`) fires when a
+keystroke or paste is refused: `row`, `column`, `reason`
+(`GridSheetInputRejection.numericType` or `pattern`), `message` (the
+column's `patternMessage`) and `cellRect`, to show your own hint there.
 
 ---
 

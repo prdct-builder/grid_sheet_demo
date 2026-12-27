@@ -71,6 +71,7 @@ GridSheet(
 | `onToggleSelectAllRows(bool)` | Selects or deselects every row. Select-all cell only. |
 | `onToggleSelectAllColumns(bool)` | Selects or deselects every visible column; `null` without `enableColumnSelection`. Select-all cell only. |
 | `onToggleRowExpansion()` / `isRowExpanded` | Opens or closes the row's expansion panel. Cells with a row, while row expansion is on. |
+| `isRowSelected` / `onToggleRowSelection(selected)` | The row's selection, for your own checkbox: toggling adds or removes just this row (no Ctrl needed, even with `enableMultiSelectWithCtrl` off; Shift selects a range) and fires `onRowsSelected`. Cells with a row, while row selection is on; `onToggleRowSelection` is `null` for a row the selection rules refuse or a pivot totals line. |
 | `columnSortState` | The column's sort, if sorted. Header cells only. |
 | `evaluator` | The grid's expression evaluator. |
 
@@ -171,6 +172,35 @@ cellBuilder: (cell) => switch (cell.kind) {
   GridSheetCellKind.row => builder.buildCell(cell.context, cell.column, cell.row!, cell),
 },
 ```
+
+### A checkbox per row
+
+Data tables often select rows with a checkbox in each row. Build it in the
+index cell from `isRowSelected` and `onToggleRowSelection`; the header's
+Select All checkbox, Ctrl+A, taps and `gridManager.selection` keep it in
+step:
+
+```dart
+GridSheet(
+  configuration: const GridSheetConfiguration(
+    enableRowSelectionOnFirstColumnTap: true,
+  ),
+  cellBuilder: (cell) {
+    if (cell.kind != GridSheetCellKind.indexing) return null;
+    final toggle = cell.onToggleRowSelection;
+    return Checkbox(
+      value: cell.isRowSelected ?? false,
+      // null: a row the selection rules refuse, shown disabled.
+      onChanged: toggle == null ? null : (checked) => toggle(checked ?? false),
+    );
+  },
+)
+```
+
+Ticking adds the row and unticking removes it, the others staying
+selected, with or without `enableMultiSelectWithCtrl`; Shift-ticking
+selects every row from the last one toggled. The Custom cells demo's index
+column works this way.
 
 ### A custom filter
 

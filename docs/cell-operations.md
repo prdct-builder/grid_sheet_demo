@@ -57,12 +57,22 @@ Whether a cell can be edited comes from its column (`editable`,
 ### Writing values
 
 - `update` and `updateAll` store the value **as given**: pass the type the
-  column holds (`42`, not `'42'`). They skip cells that can't be edited.
+  column holds (`42`, not `'42'`).
 - Typing, `pasteText` and `findAndReplace` convert text by the column's
   type, and store a blank as `null`. See
   [Editing and parsing](column-types.md#editing-and-parsing).
 - Every write marks the row as modified, recomputes dependent formulas,
   fires `onCellValueChanged` and is recorded for undo.
+- **Read-only cells only stop the user.** Every API write — `update`,
+  `updateAll`, `clear`, `clearRange`, `pasteText`, `paste`,
+  `findAndReplace`, `findWithExpressionAndReplace`, `fill`, the autofill
+  calls and `rows.update` — also writes cells that are read-only
+  (`editable: false`, or an edit condition or expression that doesn't hold).
+  Such a write isn't recorded for undo, as the user couldn't make it. Check
+  `editable` yourself first if your code should keep to editable cells.
+- Under a filter or search, a row you write stays visible until the filters
+  or search change, even if its new values no longer match. A row the
+  filters leave out stays out.
 - `updateAll` writes everything in one batch: formulas recompute once, and
   it's undone as one step.
 
@@ -82,8 +92,8 @@ final big = gridManager.cells.find(
 
 `findAndReplace` matches each cell's text (`contains` by default, or
 `exactMatch: true`; case-insensitive unless `matchCase: true`) and replaces
-the **whole value** of each matching cell. Read-only cells are skipped. It
-returns how many cells it replaced.
+the **whole value** of each matching cell, read-only cells included (see
+[Writing values](#writing-values)). It returns how many cells it replaced.
 
 ```dart
 await gridManager.cells.findAndReplace(
@@ -91,6 +101,22 @@ await gridManager.cells.findAndReplace(
   replaceValue: 'Completed',
   exactMatch: true,
   columnKeys: [statusKey],
+);
+```
+
+`findWithExpressionAndReplace` finds by an expression instead: every
+column by name, plus `_cell_value`, `_column_name`, `_row_state` and
+`_today`. An expression about the cell (`_cell_value < 0`) sets the
+matching cells; one about the row (`AGE < 25`) matches the whole row, so
+pass `columnKeys` for the cells to set. It returns how many cells it
+changed. The Search demo's **Mark Trainees** sets the role of everyone
+under 25:
+
+```dart
+await gridManager.cells.findWithExpressionAndReplace(
+  expression: 'AGE < 25',
+  value: 'Trainee',
+  columnKeys: [roleKey],
 );
 ```
 
@@ -185,6 +211,7 @@ final errors = gridManager.cells.validateAll(
 | `find({predicate, columnKeys})` | Finds cells by predicate. |
 | `update({rowKey, columnKey, value})` / `updateAll(updates)` | Writes values. |
 | `findAndReplace({findValue, replaceValue, matchCase, exactMatch, columnKeys})` | Replaces matching cells; returns the count. |
+| `findWithExpressionAndReplace({expression, value, columnKeys})` | Sets the cells an expression matches; returns the count. See [Find and replace](#find-and-replace). |
 | `fill({...})` | Fills a column range. |
 | `autoFillVertical` / `autoFillHorizontal` | Pattern fills. See [Autofill](autofill.md). |
 | `clear(keys)` / `clearRange({...})` | Clears cells. |
@@ -242,6 +269,12 @@ onCellValueChanged: (event) {
   }
 },
 ```
+
+To tell the user's typing from the app's own writes, read
+`gridManager.cursor.isEditing`: `true` while a cell's text editor has the
+focus. The Cell operations demo's status says which it was. It's also the
+check for holding back your own work (a reload, a refresh) while the user
+types; see `pauseWhileUnsaved` in [Reload](reload.md).
 
 ---
 

@@ -91,7 +91,9 @@ column, so they're never affected.
 
 Each filled cell is written like an edit: rows become modified, formulas
 recompute, `onCellValueChanged` fires, and the whole fill is one undo step
-(Ctrl+Z). Read-only cells are skipped.
+(Ctrl+Z). A drag of the fill handle skips read-only cells; the API's
+`fill`, `autoFillVertical` and `autoFillHorizontal` write them too, as every
+API write does. `canFillCell` applies to both.
 
 ---
 

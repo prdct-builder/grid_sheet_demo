@@ -38,11 +38,10 @@ GridSheet(
 
 | `GridSheetViewMode` | Shows |
 | --- | --- |
-| `auto` (default) | The table (or the pivot table when one is configured). |
+| `auto` (default) | The table. |
 | `responsive` | Cards below `formConfiguration.breakpoint`, the table above. |
 | `form` | Always cards. |
 | `table` | Always the table. |
-| `pivot` | The pivot table. See [Pivot](pivot.md). |
 
 The form layout is opt-in: with the default `auto`, a grid shows its table
 at any width.
@@ -59,6 +58,10 @@ at any width.
 | `minGridCardWidth` | `340` | The width budgeted per column: columns = grid width ÷ this, up to `maxGridColumns`. |
 | `maxHeight` | `null` | Caps each card's height; longer content scrolls inside the card. |
 | `labelBuilder` | `null` (`Text(column.title)`) | Builds each field's label. |
+| `rowLabelBuilder` | `null` | Builds a field's label given its row too (e.g. a mark on an edited record). Wins over `labelBuilder`. |
+| `fieldStyle` | `null` (no box) | A `GridSheetFormFieldStyle` box around each field, by whether the user can edit it: `editableColor` / `editableBorderColor`, `readOnlyColor` / `readOnlyBorderColor`, `borderWidth`, `borderRadius`. |
+| `fieldHeight` | `null` (the row's height) | A field's height in its card, by column and row, e.g. taller for long text; `null` from it keeps the row's height. |
+| `onCardSecondaryTap` | `null` | A right-click or long press on a card, with the row and the global position, e.g. for the record's own menu. |
 | `topBarBuilder` / `bottomBarBuilder` | `null` | Builds a widget above / below each card's fields. |
 | `formBuilder` | `null` | Builds the card's content yourself, replacing the fields. |
 | `cardWrapper` | `null` | Replaces the built-in `Card` around the content. |
@@ -85,7 +88,7 @@ at any width.
 | Editing, validation, formulas, undo | Same as the table. |
 | Search, filters, sorting | Applied to the cards. With no header or filter row, set them through `gridManager` or your own controls. |
 | Pagination | The pagination bar still shows; cards are paged. |
-| Selection | Tap a card to select its row when `enableRowSelectionOnFirstColumnTap` is on (a card has no index cell); `enableMultiSelection` selects several. |
+| Selection | Tap a card to select its row when `enableRowSelectionOnFirstColumnTap` is on (a card has no index cell); `enableMultiSelectWithCtrl` selects several by Ctrl+tap (Cmd+tap). |
 | Row reorder | Long-press a card and drag (`enableRowReorder`). A card-sized gap shows where it lands. |
 | Conditional formatting | Row rules tint the whole card; cell rules color their field. |
 | Row grouping | Cards are listed under their group headers, in one list. |
@@ -146,6 +149,30 @@ formConfiguration: GridSheetFormConfiguration(
 ),
 ```
 
+`rowLabelBuilder` gets the card's row as well, so a label can show the
+record's state; `fieldStyle` boxes each field, outlined when editable and
+greyed when not; `fieldHeight` makes a field taller; `onCardSecondaryTap`
+opens your menu for the record:
+
+```dart
+formConfiguration: GridSheetFormConfiguration(
+  rowLabelBuilder: (column, row) => Text(
+    row.isModified ? '${column.title} •' : column.title,
+  ),
+  fieldStyle: GridSheetFormFieldStyle(
+    editableBorderColor: Colors.indigo,
+    readOnlyColor: Colors.grey.shade100,
+  ),
+  fieldHeight: (column, row) => column.name == 'NOTES' ? 72 : null,
+  onCardSecondaryTap: (row, position) => showRecordMenu(row, position),
+),
+```
+
+A `cellBuilder` can draw a cell one way in the cards and another in the
+table: `GridSheetCellContext.inForm` is `true` in a card. The Form layout
+demo's **Field Boxes**, **Tall Location**, **Edited Marks** and **Card
+Menu** toggles show these; its Custom Cells email look is cards only.
+
 ### Your own card content
 
 `formBuilder(context, row, columns, gridManager)` replaces the fields. The
@@ -198,4 +225,4 @@ in the app's overlay, so give a custom one a size and its own `Material`.
 - [Custom cells](custom-cells.md): cells shared by table and form
 - [Conditional formatting](conditional-format.md)
 - [Search](search.md) · [Row grouping](row-grouping.md)
-- [Pivot](pivot.md): the other view mode
+- [Pivot](pivot.md): `GridSheetPivot`, the same rows as a pivot table

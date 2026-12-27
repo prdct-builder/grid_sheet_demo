@@ -136,6 +136,21 @@ opposite expression; see [Conditional formatting](conditional-format.md).
 
 ---
 
+### Edit conditions in Dart: cells.setEditCondition
+
+Instead of an expression string, decide in Dart which cells of an editable
+column the user can edit. Return `true` or `false`, or `null` to let the
+grid decide (the column's `conditionalEditExpression`, else editable). A
+column with `editable: false` stays read-only, and the API (`cells.update`
+and the other writes) still writes any cell.
+
+```dart
+gridManager.cells.setEditCondition(amountKey, (row, column) =>
+    gridManager.cells.value(row.key, statusKey) == 'Open');
+
+gridManager.cells.setEditCondition(amountKey, null); // the grid's rule again
+```
+
 ## Limitations
 
 - **No feedback on a refused write.** An API write to a locked cell is
